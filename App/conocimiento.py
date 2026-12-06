@@ -521,38 +521,45 @@ def responder(pregunta, modelo):
 def construir_pestana_conocimiento():
     """Crea la pestaña "Base de conocimiento". Debe llamarse dentro de `with gr.Tabs():`.
     No importa LangChain ni bloquea al iniciar: todo se carga al usarlo."""
+    import estilo
     with gr.Tab("Base de conocimiento"):
-        gr.Markdown(
-            "## Base de conocimiento sobre enfermedades del aguacate (Ollama + LangChain)\n"
-            "1. **Verificá la conexión** con Ollama.\n"
-            "2. **Indexá los documentos** de `documentos/` (la primera vez tarda varios minutos; "
-            "después se carga del disco).\n"
-            "3. Opcional: **subí más PDF** con su descripción (obligatoria).\n"
-            "4. **Preguntá**: el asistente responde **solo** con lo que dicen los documentos y cita "
-            "archivo y página; si la respuesta no está, contesta que no tiene información."
-        )
-        btn_conexion = gr.Button("Verificar conexión")
-        estado_conexion = gr.Markdown()
-        modelo_rag = gr.Dropdown([MODELO_RAG], value=MODELO_RAG,
-                                 label="Modelo para responder (recomendado: qwen2.5:1.5b)",
-                                 allow_custom_value=True)
-
-        btn_indexar = gr.Button("Indexar documentos", variant="primary")
-        documentos = gr.Markdown(listar_documentos())
-
-        with gr.Row():
-            pdf = gr.File(label="PDF adicional", file_types=[".pdf"])
-            with gr.Column():
+        with gr.Row(equal_height=False):
+            with gr.Column(scale=1, elem_classes="hg-card"):
+                gr.HTML(estilo.titulo("Conexión y documentos", "Ollama + LangChain sobre los PDF de documentos/"))
+                gr.Markdown(
+                    "1. **Verificá la conexión** con Ollama.\n"
+                    "2. **Indexá los documentos** de `documentos/` (la primera vez tarda varios minutos; "
+                    "después se carga del disco).\n"
+                    "3. Opcional: **subí más PDF** con su descripción (obligatoria).\n"
+                    "4. **Preguntá**: el asistente responde **solo** con lo que dicen los documentos y cita "
+                    "archivo y página; si la respuesta no está, contesta que no tiene información."
+                )
+                with gr.Row():
+                    btn_conexion = gr.Button("Verificar conexión")
+                    btn_indexar = gr.Button("Indexar documentos", variant="primary")
+                estado_conexion = gr.Markdown()
+                modelo_rag = gr.Dropdown([MODELO_RAG], value=MODELO_RAG,
+                                         label="Modelo para responder (recomendado: qwen2.5:1.5b)",
+                                         allow_custom_value=True)
+            with gr.Column(scale=1, elem_classes="hg-card"):
+                gr.HTML(estilo.titulo("Documentos indexados"))
+                documentos = gr.Markdown(listar_documentos())
+            with gr.Column(scale=1, elem_classes="hg-card"):
+                gr.HTML(estilo.titulo("Agregar PDF", "La descripción es obligatoria"))
+                pdf = gr.File(label="PDF adicional", file_types=[".pdf"])
                 descripcion = gr.Textbox(label="Descripción del documento (obligatoria)",
                                          placeholder="Ej.: guía de manejo de la roña del aguacate")
                 btn_pdf = gr.Button("Agregar documento")
 
-        pregunta = gr.Textbox(label="Pregunta sobre los documentos",
-                              placeholder="Ej.: ¿Cómo se maneja la antracnosis del aguacate?")
-        btn_preguntar = gr.Button("Preguntar", variant="primary")
-        respuesta = gr.Markdown(label="Respuesta")
-        with gr.Accordion("Verificación del arnés y fragmentos usados", open=False):
-            contexto = gr.Markdown()
+        with gr.Column(elem_classes="hg-card"):
+            gr.HTML(estilo.titulo("Preguntar a los documentos", "Responde solo con los documentos y cita archivo y página"))
+            with gr.Row(equal_height=True):
+                pregunta = gr.Textbox(label="Pregunta sobre los documentos", scale=5,
+                                      placeholder="Ej.: ¿Cómo se maneja la antracnosis del aguacate?")
+                btn_preguntar = gr.Button("Preguntar", variant="primary", scale=1)
+            respuesta = gr.Markdown(label="Respuesta")
+            with gr.Accordion("Verificación del arnés y fragmentos usados", open=False):
+                contexto = gr.Markdown()
 
         btn_conexion.click(verificar_conexion, None, [estado_conexion, modelo_rag])
         btn_indexar.click(con_errores(indexar_desde_interfaz), None, documentos)

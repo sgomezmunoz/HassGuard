@@ -68,7 +68,8 @@ def productos_recomendados(texto, df, clase=None):
 
 
 def analizar(imagen, tipo, modelo_llm=None):
-    """Corre el flujo completo; devuelve (diagnóstico_md, manejo_md, fuentes_md, tabla_ica)."""
+    """Corre el flujo completo; devuelve (diagnóstico_md, manejo_md, fuentes_md, tabla_ica, resultado),
+    donde `resultado` es el dict de detector.diagnosticar (para las tarjetas HTML de la interfaz)."""
     import conocimiento
     import detector
     import ica
@@ -79,9 +80,9 @@ def analizar(imagen, tipo, modelo_llm=None):
     base = ica.cargar_base()
     vacia = base.iloc[0:0][columnas]
     if resultado["sana"]:
-        return diagnostico, "La planta se ve sana: no se busca tratamiento.", "", vacia
+        return diagnostico, "La planta se ve sana: no se busca tratamiento.", "", vacia, resultado
     if not resultado["confiable"]:
-        return diagnostico, "No se busca tratamiento porque la confianza del diagnóstico es baja.", "", vacia
+        return diagnostico, "No se busca tratamiento porque la confianza del diagnóstico es baja.", "", vacia, resultado
 
     ficha = resultado["ficha"]
     consultas = [ficha["consulta"]] + ([ficha["consulta_extra"]] if "consulta_extra" in ficha else [])
@@ -95,4 +96,4 @@ def analizar(imagen, tipo, modelo_llm=None):
     productos = productos_recomendados(" ".join(texto_aceptado), base, ficha.get("clase_producto"))[columnas] if texto_aceptado else vacia
     nota = ("\n\n_Productos con registro ICA para aguacate que contienen los ingredientes activos "
             "mencionados. Leé la etiqueta y consultá a un ingeniero agrónomo antes de aplicar._") if len(productos) else ""
-    return diagnostico, "\n\n".join(manejo) + nota, "\n\n".join(fuentes), productos
+    return diagnostico, "\n\n".join(manejo) + nota, "\n\n".join(fuentes), productos, resultado

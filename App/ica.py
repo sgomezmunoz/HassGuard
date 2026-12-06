@@ -145,30 +145,64 @@ def lista_cultivos(df, minimo=5):
 COLUMNAS_TABLA = ["NOMBRE DEL PRODUCTO", "NOMBRE EMPRESA", "INGREDIENTE ACTIVO", "CAT TOXIC", "CLASE DE PRODUCTO", "CULTIVO"]
 
 
+def indicadores(sel, total):
+    """KPI del filtro: [(etiqueta, valor, nota)] para los bloques del dashboard."""
+    n = len(sel)
+    fungicidas = sel["CLASE DE PRODUCTO"].str.contains("FUNGICIDA", na=False).sum() / n if n else 0.0
+    return [("Registros", str(n), f"de {total}"),
+            ("Aguacate", str(int(sel["APLICA AGUACATE"].sum())), "autorizados"),
+            ("Fungicidas", f"{fungicidas:.0%}", "del filtro"),
+            ("Empresas", str(sel["NOMBRE EMPRESA"].nunique()), "distintas")]
+
+
+def _ejes_oscuros(fig, ax, titulo):
+    import estilo
+    fig.patch.set_alpha(0)
+    ax.set_facecolor("none")
+    ax.set_title(titulo, color=estilo.TEXTO, fontsize=12, fontweight="bold", loc="left", pad=12)
+    ax.tick_params(colors=estilo.TENUE, labelsize=9)
+    for lado, borde in ax.spines.items():
+        borde.set_visible(lado == "bottom")
+        borde.set_color((1, 1, 1, 0.12))
+    ax.xaxis.label.set_color(estilo.TENUE)
+    ax.grid(axis="x", color=(1, 1, 1, 0.06))
+    ax.set_axisbelow(True)
+
+
 def _figuras(df):
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
 
+    import estilo
+    paleta = [estilo.TEAL, estilo.LIMA, estilo.AZUL, "#9b8cff", estilo.AMBAR, "#ff7a8a", "#7fd1ff"]
+
     fig_tox, ax = plt.subplots(figsize=(5, 4))
+    _ejes_oscuros(fig_tox, ax, "Categoría toxicológica")
     conteo = df["CAT TOXIC"].value_counts().reindex(ORDEN_TOXICIDAD).dropna()
     if len(conteo):
-        ax.pie(conteo, labels=conteo.index, autopct="%1.0f%%", wedgeprops={"width": 0.45},
-               colors=plt.cm.RdBu(range(0, 256, 256 // max(len(conteo), 1)))[: len(conteo)])
-    ax.set_title("Categoría toxicológica")
+        _, _, autotextos = ax.pie(conteo, autopct=lambda p: f"{p:.0f}%" if p >= 4 else "", startangle=90,
+                                  wedgeprops={"width": 0.38, "edgecolor": estilo.FONDO, "linewidth": 2},
+                                  colors=paleta[: len(conteo)], pctdistance=0.8)
+        ax.legend(conteo.index, loc="center left", bbox_to_anchor=(1, 0.5), frameon=False,
+                  labelcolor=estilo.TEXTO, fontsize=9)
+        for t in autotextos:
+            t.set_color(estilo.FONDO)
+            t.set_fontsize(8)
+            t.set_fontweight("bold")
     fig_tox.tight_layout()
 
     fig_emp, ax = plt.subplots(figsize=(6, 4))
+    _ejes_oscuros(fig_emp, ax, "Top 5 empresas con más registros")
     top = df["NOMBRE EMPRESA"].value_counts().head(5)[::-1]
-    ax.barh([e[:35] for e in top.index], top.values, color="#2e7d32")
-    ax.set_title("Top 5 empresas con más registros")
+    ax.barh([e[:30] for e in top.index], top.values, color=estilo.LIMA, height=0.55)
     ax.set_xlabel("Registros")
     fig_emp.tight_layout()
 
     fig_cla, ax = plt.subplots(figsize=(6, 4))
+    _ejes_oscuros(fig_cla, ax, "Clase de producto")
     clases = df["CLASE DE PRODUCTO"].value_counts().head(8)[::-1]
-    ax.barh(clases.index, clases.values, color="#1565c0")
-    ax.set_title("Clase de producto")
+    ax.barh(clases.index, clases.values, color=estilo.AZUL, height=0.55)
     fig_cla.tight_layout()
     plt.close("all")
     return fig_tox, fig_emp, fig_cla
@@ -177,6 +211,8 @@ def _figuras(df):
 def construir_pestanas_ica():
     """Create the ICA tabs inside the current gr.Blocks; returns nothing."""
     import gradio as gr
+
+    import estilo
 
     df = cargar_base()
     cultivos = ["TODOS"] + lista_cultivos(df)
@@ -188,37 +224,49 @@ def construir_pestanas_ica():
             sel = sel[sel["CULTIVO"].str.contains(re.escape(cultivo), na=False)]
         if clase != "TODAS":
             sel = sel[sel["CLASE DE PRODUCTO"] == clase]
-        resumen = f"**{len(sel)}** registros de {len(df)}."
+        resumen = estilo.kpis_html(indicadores(sel, len(df)))
         return (resumen, *_figuras(sel), sel[COLUMNAS_TABLA])
 
     def filtrar_aguacate(clase, texto):
-        ingredientes = [t.strip() for t in texto.split(",") if t.strip()] or None
+        ingredientes = [t.strip() for t in (texto or "").split(",") if t.strip()] or None
         sel = insumos_aguacate(df, clase=clase, ingredientes=ingredientes)
-        return f"**{len(sel)}** productos registrados para aguacate.", sel[COLUMNAS_TABLA]
+        return (estilo.kpis_html([("Productos", str(len(sel)), "registrados para aguacate"),
+                                  ("Empresas", str(sel["NOMBRE EMPRESA"].nunique()), "distintas")]),
+                sel[COLUMNAS_TABLA])
 
     with gr.Tab("Dashboard ICA"):
-        gr.Markdown("Registro nacional de plaguicidas químicos de uso agrícola (ICA).")
-        with gr.Row():
-            cultivo = gr.Dropdown(cultivos, value="AGUACATE" if "AGUACATE" in cultivos else "TODOS", label="Cultivo")
-            clase = gr.Dropdown(clases, value="TODAS", label="Clase de producto")
-        resumen = gr.Markdown()
-        with gr.Row():
-            g_tox, g_emp, g_cla = gr.Plot(), gr.Plot(), gr.Plot()
-        tabla = gr.Dataframe(wrap=True)
+        with gr.Column(elem_classes="hg-card"):
+            gr.HTML(estilo.titulo("Dashboard analítico del ICA",
+                                  "Registro nacional de plaguicidas químicos de uso agrícola"))
+            with gr.Row():
+                cultivo = gr.Dropdown(cultivos, value="AGUACATE" if "AGUACATE" in cultivos else "TODOS", label="Cultivo")
+                clase = gr.Dropdown(clases, value="TODAS", label="Clase de producto")
+        resumen = gr.HTML()
+        with gr.Row(equal_height=True):
+            with gr.Column(elem_classes="hg-card", min_width=220):
+                g_tox = gr.Plot(show_label=False, elem_classes="hg-plot")
+            with gr.Column(elem_classes="hg-card", min_width=220):
+                g_emp = gr.Plot(show_label=False, elem_classes="hg-plot")
+            with gr.Column(elem_classes="hg-card", min_width=220):
+                g_cla = gr.Plot(show_label=False, elem_classes="hg-plot")
+        with gr.Column(elem_classes="hg-card"):
+            gr.HTML(estilo.titulo("Registros del filtro"))
+            tabla = gr.Dataframe(wrap=True, show_label=False)
         salidas = [resumen, g_tox, g_emp, g_cla, tabla]
         cultivo.change(filtrar, [cultivo, clase], salidas)
         clase.change(filtrar, [cultivo, clase], salidas)
 
     with gr.Tab("Insumos para aguacate"):
-        gr.Markdown(
-            "Productos con registro ICA que incluyen **aguacate** entre sus cultivos autorizados. "
-            "Antes de aplicar cualquier producto, consultá la etiqueta y a un ingeniero agrónomo."
-        )
-        with gr.Row():
-            clase_a = gr.Dropdown(clases, value="FUNGICIDA", label="Clase de producto")
-            texto_a = gr.Textbox(label="Ingrediente activo (opcional, separados por coma)", placeholder="COBRE, AZOXYSTROBIN")
-        resumen_a = gr.Markdown()
-        tabla_a = gr.Dataframe(wrap=True)
+        with gr.Column(elem_classes="hg-card"):
+            gr.HTML(estilo.titulo("Insumos con registro ICA para aguacate",
+                                  "Productos que incluyen aguacate entre sus cultivos autorizados. Antes de "
+                                  "aplicar cualquier producto, consultá la etiqueta y a un ingeniero agrónomo."))
+            with gr.Row():
+                clase_a = gr.Dropdown(clases, value="FUNGICIDA", label="Clase de producto")
+                texto_a = gr.Textbox(label="Ingrediente activo (opcional, separados por coma)", placeholder="COBRE, AZOXYSTROBIN")
+        resumen_a = gr.HTML()
+        with gr.Column(elem_classes="hg-card"):
+            tabla_a = gr.Dataframe(wrap=True, show_label=False)
         clase_a.change(filtrar_aguacate, [clase_a, texto_a], [resumen_a, tabla_a])
         texto_a.submit(filtrar_aguacate, [clase_a, texto_a], [resumen_a, tabla_a])
 

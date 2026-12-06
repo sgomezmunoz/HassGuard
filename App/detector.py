@@ -86,15 +86,53 @@ def diagnosticar(imagen, tipo):
     return resultado
 
 
+AVISO_SOSPECHA = ("Sospecha visual de un modelo entrenado con fotos etiquetadas a simple vista; "
+                  "confirmala con un ingeniero agrónomo o un laboratorio de diagnóstico.")
+AVISO_CONFIANZA = (f"⚠️ Confianza menor a {UMBRAL_CONFIANZA:.0%}: el modelo no está seguro. Tomá otra foto "
+                   "más cerca, con buena luz y con la hoja o el fruto ocupando casi toda la imagen.")
+
+
+def _nombre(clase):
+    return FICHAS.get(clase, {"nombre": clase})["nombre"]
+
+
+def gauge_html(resultado):
+    """Tarjeta "Diagnóstico": anillo con la confianza, enfermedad, agente causal y avisos."""
+    import estilo
+    ficha = resultado["ficha"]
+    if not resultado["confiable"]:
+        color, etiqueta = estilo.AMBAR, "CONFIANZA BAJA"
+    elif resultado["sana"]:
+        color, etiqueta = estilo.LIMA, "SIN SÍNTOMAS"
+    else:
+        color, etiqueta = estilo.TEAL, "SOSPECHA"
+    aviso = f'<div class="hg-warning">{estilo.esc(AVISO_CONFIANZA)}</div>' if not resultado["confiable"] else ""
+    return (f'<div class="hg-diag">{estilo.anillo(resultado["confianza"], color)}'
+            f'<div class="hg-diag-info"><div class="hg-diag-name">{estilo.esc(ficha["nombre"])}</div>'
+            f'<div class="hg-diag-agent">Agente causal asociado: <i>{estilo.esc(ficha["agente"])}</i></div>'
+            f'<span class="hg-tag" style="color:{color};background:{color}1f;border:1px solid {color}55">'
+            f'{etiqueta} · confianza {resultado["confianza"]:.0%}</span></div></div>'
+            f'{aviso}<div class="hg-disclaimer">{estilo.esc(AVISO_SOSPECHA)}</div>')
+
+
+def lanes_html(resultado):
+    """Tarjeta "Probabilidades": top-3 como carriles horizontales con el % a la derecha."""
+    import estilo
+    return estilo.carriles([(_nombre(c), p) for c, p in resultado["top"]])
+
+
+def tarjetas_html(resultado):
+    """(gauge, lanes) para las tarjetas de la pestaña Diagnóstico."""
+    return gauge_html(resultado), lanes_html(resultado)
+
+
 def resumen_markdown(resultado):
     ficha = resultado["ficha"]
     lineas = [f"### {ficha['nombre']} — confianza {resultado['confianza']:.0%}",
               f"Agente causal asociado: *{ficha['agente']}*", "",
               "| Clase | Probabilidad |", "|---|---|"]
-    lineas += [f"| {FICHAS.get(c, {'nombre': c})['nombre']} | {p:.1%} |" for c, p in resultado["top"]]
+    lineas += [f"| {_nombre(c)} | {p:.1%} |" for c, p in resultado["top"]]
     if not resultado["confiable"]:
-        lineas += ["", f"⚠️ Confianza menor a {UMBRAL_CONFIANZA:.0%}: el modelo no está seguro. Tomá otra foto "
-                   "más cerca, con buena luz y con la hoja o el fruto ocupando casi toda la imagen."]
-    lineas += ["", "_Sospecha visual de un modelo entrenado con fotos etiquetadas a simple vista; "
-               "confirmala con un ingeniero agrónomo o un laboratorio de diagnóstico._"]
+        lineas += ["", AVISO_CONFIANZA]
+    lineas += ["", f"_{AVISO_SOSPECHA}_"]
     return "\n".join(lineas)

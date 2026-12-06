@@ -14,68 +14,83 @@ import gradio as gr
 import agente
 import conocimiento
 import detector
+import estilo
 import ica
 
 TIPOS = {"Hoja": "hojas", "Fruto": "frutos"}
 
 
-def tema_claro():
-    return gr.themes.Default(primary_hue="green", neutral_hue="slate").set(
-        body_background_fill="*neutral_100", block_background_fill="white",
-        block_border_color="*neutral_300", block_label_background_fill="*primary_100",
-        block_label_text_color="*primary_800")
-
-
 def opciones_tema():
-    """Gradio 4/5 recibe theme en Blocks; Gradio 6 lo recibe en launch()."""
+    """Gradio 4/5 recibe theme, css y js en Blocks; Gradio 6 los recibe en launch()."""
+    opciones = {"theme": estilo.tema(), "css": estilo.CSS, "js": estilo.JS}
     en_blocks = "theme" in inspect.signature(gr.Blocks.__init__).parameters
-    return ({"theme": tema_claro()}, {}) if en_blocks else ({}, {"theme": tema_claro()})
+    return (opciones, {}) if en_blocks else ({}, opciones)
+
+
+def opciones_pestanas():
+    """Barra lateral: en Gradio 6 las pestañas que "no caben" se esconden en un menú; con
+    overflow_behavior="wrap" se muestran todas (el CSS las apila en vertical)."""
+    admite = "overflow_behavior" in inspect.signature(gr.Tabs.__init__).parameters
+    return {"overflow_behavior": "wrap"} if admite else {}
 
 
 def analizar(imagen, tipo, modelo):
+    """Devuelve (gauge_html, lanes_html, manejo_md, fuentes_html, fuentes_md, tabla_ica)."""
     if imagen is None:
         raise gr.Error("Subí una foto de una hoja o de un fruto de aguacate.")
     tipo = TIPOS[tipo]
     if not detector.modelo_disponible(tipo):
         raise gr.Error(f"Falta el modelo modelos/cnn_{tipo}.keras: corré `python entrenar_cnn.py {tipo}`.")
-    return agente.analizar(imagen, tipo, modelo or None)
+    _, manejo, fuentes, productos, resultado = agente.analizar(imagen, tipo, modelo or None)
+    gauge, lanes = detector.tarjetas_html(resultado)
+    return gauge, lanes, manejo, estilo.fuentes_html(fuentes), fuentes, productos
 
 
 def construir_pestana_diagnostico():
     with gr.Tab("Diagnóstico"):
-        gr.Markdown(
-            "## Diagnóstico por foto\n"
-            "1. Elegí si la foto es de una **hoja** o de un **fruto** y subila (que ocupe casi toda la imagen).\n"
-            "2. La **CNN** propone la enfermedad con su confianza.\n"
-            "3. El **agente** busca el manejo en los documentos (AGROSAVIA, ICA…) y los **insumos con "
-            "registro ICA** para aguacate que contienen los ingredientes recomendados.\n\n"
-            "Necesita Ollama encendido (`ollama serve`) con `qwen2.5:1.5b` y `nomic-embed-text`."
-        )
-        with gr.Row():
-            with gr.Column(scale=1):
-                imagen = gr.Image(type="pil", label="Foto", height=320)
+        with gr.Row(equal_height=False):
+            with gr.Column(scale=4, min_width=300, elem_classes="hg-card"):
+                gr.HTML(estilo.titulo("Foto", "Hoja o fruto ocupando casi toda la imagen"))
+                imagen = gr.Image(type="pil", show_label=False, height=280)
                 tipo = gr.Radio(list(TIPOS), value="Hoja", label="¿Qué muestra la foto?")
                 modelo = gr.Dropdown([conocimiento.MODELO_RAG], value=conocimiento.MODELO_RAG,
                                      label="Modelo de lenguaje (Ollama)", allow_custom_value=True)
                 boton = gr.Button("Analizar", variant="primary")
-            with gr.Column(scale=2):
-                diagnostico = gr.Markdown()
-                manejo = gr.Markdown()
-        productos = gr.Dataframe(label="Insumos con registro ICA para aguacate", wrap=True)
-        with gr.Accordion("Fuentes y verificación del arnés", open=False):
-            fuentes = gr.Markdown()
+            with gr.Column(scale=5, min_width=320):
+                with gr.Column(elem_classes="hg-card"):
+                    gr.HTML(estilo.titulo("Diagnóstico", "CNN propia con transfer learning"))
+                    diagnostico = gr.HTML(estilo.vacio("Subí una foto y presioná Analizar."))
+                with gr.Column(elem_classes="hg-card"):
+                    gr.HTML(estilo.titulo("Probabilidades", "Las 3 clases más probables"))
+                    probabilidades = gr.HTML(estilo.vacio("Sin resultados todavía."))
+            with gr.Column(scale=4, min_width=280, elem_classes="hg-card"):
+                gr.HTML(estilo.titulo("Fuentes", "Documentos y páginas citados por el arnés"))
+                fuentes = gr.HTML(estilo.fuentes_html(""))
+                with gr.Accordion("Detalle del arnés y fragmentos", open=False):
+                    fuentes_md = gr.Markdown()
+        with gr.Row(equal_height=False):
+            with gr.Column(scale=5, elem_classes="hg-card"):
+                gr.HTML(estilo.titulo("Manejo recomendado", "Según los documentos (AGROSAVIA, ICA…), vía RAG"))
+                manejo = gr.Markdown("Necesita Ollama encendido (`ollama serve`) con `qwen2.5:1.5b` y "
+                                     "`nomic-embed-text`.")
+            with gr.Column(scale=7, elem_classes="hg-card"):
+                gr.HTML(estilo.titulo("Insumos ICA", "Productos con registro ICA para aguacate con los "
+                                                    "ingredientes recomendados"))
+                productos = gr.Dataframe(show_label=False, wrap=True)
         boton.click(conocimiento.con_errores(analizar), [imagen, tipo, modelo],
-                    [diagnostico, manejo, fuentes, productos])
+                    [diagnostico, probabilidades, manejo, fuentes, fuentes_md, productos])
 
 
 def crear_interfaz():
     kwargs_blocks, kwargs_launch = opciones_tema()
     with gr.Blocks(title="HassGuard", **kwargs_blocks) as interfaz:
-        gr.Markdown("# 🥑 HassGuard\nDetección de enfermedades del aguacate Hass y recomendaciones de manejo.")
-        with gr.Tabs():
+        gr.HTML(estilo.encabezado_html(estilo.cargar_metricas()))
+        with gr.Tabs(elem_id="hg-nav", **opciones_pestanas()):
             construir_pestana_diagnostico()
             conocimiento.construir_pestana_conocimiento()
-            ica.construir_pestanas_ica()
+            manejadores_ica = ica.construir_pestanas_ica()
+        for funcion, entradas, salidas in manejadores_ica:  # el dashboard se llena al abrir la app
+            interfaz.load(funcion, entradas, salidas)
     return interfaz, kwargs_launch
 
 
