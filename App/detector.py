@@ -35,6 +35,12 @@ FICHAS = {
                     "consulta": "antracnosis (Colletotrichum)"},
 }
 
+# Todas las enfermedades de los modelos son causadas por hongos o por un alga que se maneja
+# con cobre: los insumos sugeridos se limitan a fungicidas.
+for _ficha in FICHAS.values():
+    if "consulta" in _ficha:
+        _ficha["clase_producto"] = "FUNGICIDA"
+
 _cache = {}
 
 

@@ -25,7 +25,7 @@ MODELOS = os.path.join(CARPETA, "modelos")
 TAMANO = 224
 LOTE = 32
 EPOCAS_CABEZA = 10
-EPOCAS_AJUSTE = 8
+EPOCAS_AJUSTE = 25  # con 8 la exactitud de validación seguía subiendo
 CAPAS_AJUSTE = 40  # últimas capas de MobileNetV2 que se reentrenan en la fase 2
 SEMILLA = 42
 
@@ -98,7 +98,7 @@ def entrenar(tipo):
     entrenamiento, validacion = entrenamiento.prefetch(autotune), validacion.prefetch(autotune)
 
     modelo, base = construir_modelo(len(clases))
-    parar = tf.keras.callbacks.EarlyStopping(monitor="val_accuracy", patience=3, restore_best_weights=True)
+    parar = tf.keras.callbacks.EarlyStopping(monitor="val_accuracy", patience=5, restore_best_weights=True)
     inicio = time.time()
 
     modelo.compile(optimizer=tf.keras.optimizers.Adam(1e-3), loss="sparse_categorical_crossentropy", metrics=["accuracy"])

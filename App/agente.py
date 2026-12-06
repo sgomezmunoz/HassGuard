@@ -49,9 +49,13 @@ def ingredientes_mencionados(texto, df):
     return sorted(n for n in _ingredientes_ica(df) if _aparece(n, palabras, texto_n))
 
 
-def productos_recomendados(texto, df):
-    """Filas del ICA autorizadas para aguacate con algún ingrediente mencionado en `texto`."""
+def productos_recomendados(texto, df, clase=None):
+    """Filas del ICA autorizadas para aguacate con algún ingrediente mencionado en `texto`.
+    `clase` (p. ej. "FUNGICIDA") descarta productos de otra clase que el modelo de lenguaje
+    haya mezclado desde fragmentos sobre plagas."""
     aguacate = df[df["APLICA AGUACATE"]]
+    if clase:
+        aguacate = aguacate[aguacate["CLASE DE PRODUCTO"].str.contains(clase, na=False)]
     mencionados = ingredientes_mencionados(texto, aguacate)
     if not mencionados:
         return aguacate.iloc[0:0]
@@ -88,7 +92,7 @@ def analizar(imagen, tipo, modelo_llm=None):
         fuentes.append(f"#### {consulta}\n{detalle}")
         if aceptada:
             texto_aceptado.append(respuesta)
-    productos = productos_recomendados(" ".join(texto_aceptado), base)[columnas] if texto_aceptado else vacia
+    productos = productos_recomendados(" ".join(texto_aceptado), base, ficha.get("clase_producto"))[columnas] if texto_aceptado else vacia
     nota = ("\n\n_Productos con registro ICA para aguacate que contienen los ingredientes activos "
             "mencionados. Leé la etiqueta y consultá a un ingeniero agrónomo antes de aplicar._") if len(productos) else ""
     return diagnostico, "\n\n".join(manejo) + nota, "\n\n".join(fuentes), productos
