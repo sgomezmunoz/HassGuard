@@ -25,18 +25,28 @@ foto ──► CNN (hoja o fruto) ──► enfermedad + confianza
 
 ## Modelos de visión (transfer learning)
 
-MobileNetV2 preentrenada en ImageNet: primero se entrena solo la cabeza nueva (10 épocas) y luego se ajustan las últimas 40 capas con tasa de aprendizaje baja (hasta 25 épocas, parada temprana). Clases desbalanceadas compensadas con pesos por clase. Código: `App/entrenar_cnn.py`.
+MobileNetV2 preentrenada en ImageNet: primero se entrena solo la cabeza nueva (10 épocas) y luego se ajusta **toda la red** con tasa de aprendizaje baja (1e-5, hasta 25 épocas, parada temprana con paciencia 5). Clases desbalanceadas compensadas con pesos por clase. Código: `App/entrenar_cnn.py`.
 
 | Modelo | Datos | Clases | Exactitud (prueba) | F1 macro |
 |---|---|---|---|---|
-| Frutos | 3.983 fotos (569 frutos), U. Chapingo | antracnosis, roña, sano | **83,9 %** | 0,83 |
-| Hojas | 2.097 fotos, 13 fincas del Valle del Cauca | sana, peca (*Pseudocercospora*), *Boeremia*, *Diaporthe/Cladosporium*, peca + alga | **72,4 %** | 0,70 |
+| Frutos | 3.983 fotos (569 frutos), U. Chapingo | antracnosis, roña, sano | **84,9 %** | 0,84 |
+| Hojas | 2.097 fotos, 13 fincas del Valle del Cauca | sana, peca (*Pseudocercospora*), *Boeremia*, *Diaporthe/Cladosporium*, peca + alga | **79,0 %** | 0,76 |
 
 Matrices de confusión: `App/modelos/cnn_frutos_matriz.png`, `App/modelos/cnn_hojas_matriz.png`. Métricas completas por clase e historial de entrenamiento en `App/modelos/cnn_*_metricas.json`.
 
 Decisiones de preparación (`App/preparar_datos.py`):
 - **Frutos sin fuga de datos:** las 3.983 imágenes son 7 versiones (rotaciones/espejos) de 569 frutos; "Avocado 0001", "0570" y "1139" son el mismo. La división train/val/test (70/15/15) se hace **por fruto**, así ninguna fruta aparece en entrenamiento y prueba a la vez. Con división aleatoria la exactitud saldría inflada.
 - **Hojas recortadas:** en las fotos originales (3264×2448) la hoja ocupa ~5 %; se recorta un cuadrado alrededor de la hoja con la máscara de segmentación del dataset antes de reducir a 224×224.
+
+Experimentos para elegir el modelo (selección por exactitud de **validación**; la de prueba se reporta una sola vez):
+
+| Variante | Frutos val / prueba | Hojas val / prueba |
+|---|---|---|
+| MobileNetV2, ajuste de las últimas 40 capas | 0,804 / 0,839 | 0,806 / 0,724 |
+| EfficientNetB0, ajuste de 100 capas | 0,761 / 0,799 | — |
+| Promedio MobileNetV2 + EfficientNetB0 | 0,787 / 0,824 | — |
+| MobileNetV2 + TTA (giros y espejos al predecir) | 0,811 / 0,826 | — |
+| **MobileNetV2, ajuste de toda la red (elegido)** | **0,827 / 0,849** | **0,838 / 0,790** |
 
 ## Base de conocimiento (RAG con arnés)
 
@@ -84,7 +94,7 @@ Reentrenar los modelos (opcional; los `.keras` ya están en `App/modelos/`):
 #   datos/hass/dataset_HASS/  ← Mendeley 10.17632/kb8gkdpggh (dataset_HASS.rar, 4,5 GB)
 #   datos/frutos/             ← kaggle datasets download camposfe1/clasifiacin-de-enfermedades-del-aguacatero --unzip
 py -3.12 preparar_datos.py
-py -3.12 entrenar_cnn.py hojas frutos     # ~30 min en CPU
+py -3.12 entrenar_cnn.py hojas frutos     # ~45 min en CPU
 ```
 
 Tests: `py -3.12 -m pytest -q tests`
@@ -92,8 +102,8 @@ Tests: `py -3.12 -m pytest -q tests`
 ## Limitaciones
 
 - El resultado es una **sospecha visual**: las etiquetas de ambos datasets se asignaron a simple vista, sin confirmación de laboratorio. Confirmá con un ingeniero agrónomo antes de aplicar cualquier producto.
-- **Frutos:** el dataset tiene el fondo removido; fotos con fondo pueden bajar la exactitud. La antracnosis es la clase más difícil (recall 0,64).
-- **Hojas:** clases asociadas a fincas concretas (p. ej. *Boeremia* solo en Roldanillo y Trujillo); el modelo puede aprender rasgos del lugar además de la enfermedad. "Peca + alga" es la clase más débil (F1 0,52).
+- **Frutos:** el dataset tiene el fondo removido; fotos con fondo pueden bajar la exactitud. La antracnosis es la clase más difícil (recall 0,71): el error típico es un fruto enfermo clasificado como sano.
+- **Hojas:** clases asociadas a fincas concretas (p. ej. *Boeremia* solo en Roldanillo y Trujillo); el modelo puede aprender rasgos del lugar además de la enfermedad. "Peca + alga" es la clase más débil (F1 0,62).
 - **Boeremia y Diaporthe/Cladosporium** no aparecen en los documentos públicos encontrados: el agente responde "no tengo información" hasta que se suba un documento que las trate.
 - El modelo de lenguaje de 1,5 B a veces mezcla información de otra plaga al resumir (observado con antracnosis); por eso se muestran siempre las fuentes y los insumos se limitan a fungicidas. Un modelo mayor (`qwen2.5:3b`) mejora los resúmenes.
 

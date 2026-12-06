@@ -26,7 +26,7 @@ TAMANO = 224
 LOTE = 32
 EPOCAS_CABEZA = 10
 EPOCAS_AJUSTE = 25  # con 8 la exactitud de validación seguía subiendo
-CAPAS_AJUSTE = 40  # últimas capas de MobileNetV2 que se reentrenan en la fase 2
+CAPAS_AJUSTE = 154  # toda MobileNetV2 (154 capas): con solo 40 la exactitud de validación era menor
 SEMILLA = 42
 
 
@@ -37,11 +37,21 @@ def cargar(tipo, conjunto, mezclar):
         label_mode="int", shuffle=mezclar, seed=SEMILLA)
 
 
-def construir_modelo(n_clases):
+# Redes base disponibles. EfficientNet trae su propio preprocesamiento (espera píxeles 0-255);
+# MobileNetV2 espera [-1, 1].
+ARQUITECTURAS = {
+    "mobilenetv2": ("MobileNetV2", True),
+    "efficientnetb0": ("EfficientNetB0", False),
+    "efficientnetv2b0": ("EfficientNetV2B0", False),
+}
+
+
+def construir_modelo(n_clases, arquitectura="mobilenetv2"):
     import tensorflow as tf
     from tensorflow.keras import layers
 
-    base = tf.keras.applications.MobileNetV2(input_shape=(TAMANO, TAMANO, 3), include_top=False, weights="imagenet")
+    clase, reescalar = ARQUITECTURAS[arquitectura]
+    base = getattr(tf.keras.applications, clase)(input_shape=(TAMANO, TAMANO, 3), include_top=False, weights="imagenet")
     base.trainable = False
     aumento = tf.keras.Sequential([
         layers.RandomFlip("horizontal_and_vertical"),
@@ -51,7 +61,8 @@ def construir_modelo(n_clases):
     ], name="aumento_datos")
     entrada = layers.Input((TAMANO, TAMANO, 3))
     x = aumento(entrada)
-    x = layers.Rescaling(1 / 127.5, offset=-1)(x)  # preprocesamiento de MobileNetV2: [-1, 1]
+    if reescalar:
+        x = layers.Rescaling(1 / 127.5, offset=-1)(x)  # preprocesamiento de MobileNetV2: [-1, 1]
     x = base(x, training=False)
     x = layers.GlobalAveragePooling2D()(x)
     x = layers.Dropout(0.3)(x)
@@ -86,7 +97,7 @@ def matriz_confusion_png(matriz, clases, ruta, titulo):
     plt.close(fig)
 
 
-def entrenar(tipo):
+def entrenar(tipo, arquitectura="mobilenetv2", carpeta=MODELOS, capas_ajuste=CAPAS_AJUSTE):
     import tensorflow as tf
     from sklearn.metrics import classification_report, confusion_matrix
 
@@ -97,7 +108,7 @@ def entrenar(tipo):
     autotune = tf.data.AUTOTUNE
     entrenamiento, validacion = entrenamiento.prefetch(autotune), validacion.prefetch(autotune)
 
-    modelo, base = construir_modelo(len(clases))
+    modelo, base = construir_modelo(len(clases), arquitectura)
     parar = tf.keras.callbacks.EarlyStopping(monitor="val_accuracy", patience=5, restore_best_weights=True)
     inicio = time.time()
 
@@ -105,7 +116,7 @@ def entrenar(tipo):
     h1 = modelo.fit(entrenamiento, validation_data=validacion, epochs=EPOCAS_CABEZA, class_weight=pesos, callbacks=[parar])
 
     base.trainable = True
-    for capa in base.layers[:-CAPAS_AJUSTE]:
+    for capa in base.layers[:-capas_ajuste]:
         capa.trainable = False
     for capa in base.layers:  # BatchNorm congelado: estadísticas de ImageNet
         if isinstance(capa, tf.keras.layers.BatchNormalization):
@@ -121,9 +132,9 @@ def entrenar(tipo):
                                      output_dict=True, zero_division=0)
     print(classification_report(reales, predichas, labels=range(len(clases)), target_names=clases, zero_division=0))
 
-    os.makedirs(MODELOS, exist_ok=True)
-    modelo.save(os.path.join(MODELOS, f"cnn_{tipo}.keras"))
-    with open(os.path.join(MODELOS, f"cnn_{tipo}_clases.json"), "w", encoding="utf-8") as f:
+    os.makedirs(carpeta, exist_ok=True)
+    modelo.save(os.path.join(carpeta, f"cnn_{tipo}.keras"))
+    with open(os.path.join(carpeta, f"cnn_{tipo}_clases.json"), "w", encoding="utf-8") as f:
         json.dump(clases, f, ensure_ascii=False)
     historial = {k: [float(v) for v in h1.history[k] + h2.history[k]] for k in h1.history}
     metricas = {
@@ -134,16 +145,27 @@ def entrenar(tipo):
         "muestras": {"prueba": int(len(reales))},
         "epocas": {"cabeza": len(h1.history["loss"]), "ajuste": len(h2.history["loss"])},
         "duracion_s": round(duracion),
+        "arquitectura": arquitectura,
+        "capas_ajuste": capas_ajuste,
+        "mejor_exactitud_validacion": float(max(h1.history["val_accuracy"] + h2.history["val_accuracy"])),
         "historial": historial,
     }
-    with open(os.path.join(MODELOS, f"cnn_{tipo}_metricas.json"), "w", encoding="utf-8") as f:
+    with open(os.path.join(carpeta, f"cnn_{tipo}_metricas.json"), "w", encoding="utf-8") as f:
         json.dump(metricas, f, ensure_ascii=False, indent=1)
-    matriz_confusion_png(matriz, clases, os.path.join(MODELOS, f"cnn_{tipo}_matriz.png"),
+    matriz_confusion_png(matriz, clases, os.path.join(carpeta, f"cnn_{tipo}_matriz.png"),
                          f"CNN {tipo}: exactitud {reporte['accuracy']:.1%} en prueba")
     print(f"{tipo}: exactitud {reporte['accuracy']:.3f}, F1 macro {reporte['macro avg']['f1-score']:.3f}, {duracion:.0f} s")
     return metricas
 
 
 if __name__ == "__main__":
-    for tipo in sys.argv[1:] or ["hojas", "frutos"]:
-        entrenar(tipo)
+    import argparse
+    parser = argparse.ArgumentParser(description="Entrena las CNN de HassGuard")
+    parser.add_argument("tipos", nargs="*", default=["hojas", "frutos"], choices=["hojas", "frutos"])
+    parser.add_argument("--arquitectura", default="mobilenetv2", choices=sorted(ARQUITECTURAS))
+    parser.add_argument("--capas-ajuste", type=int, default=CAPAS_AJUSTE,
+                        help="últimas capas de la red base que se reentrenan en la fase 2")
+    parser.add_argument("--salida", default=MODELOS, help="carpeta donde se guardan modelo y métricas")
+    args = parser.parse_args()
+    for tipo in args.tipos:
+        entrenar(tipo, args.arquitectura, args.salida, args.capas_ajuste)
