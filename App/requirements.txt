@@ -1,0 +1,16 @@
+# HassGuard - Python 3.12 (TensorFlow does not support 3.14 yet)
+# py -3.12 -m pip install -r requirements.txt
+tensorflow>=2.16
+scikit-learn
+numpy
+pandas
+openpyxl
+pillow
+matplotlib
+gradio>=5
+langchain>=0.3,<0.4
+langchain-community>=0.3,<0.4
+langchain-ollama>=0.2,<0.4
+chromadb
+pypdf
+pytest
