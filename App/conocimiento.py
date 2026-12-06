@@ -109,9 +109,15 @@ def verificar_conexion():
             gr.update(choices=chat, value=valor))
 
 
+MAX_TOKENS_RESPUESTA = 450
+
+
 def crear_llm(modelo, temperatura=0.1):
     from langchain_ollama import ChatOllama
-    return ChatOllama(model=modelo or MODELO_RAG, temperature=temperatura, base_url=OLLAMA_URL)
+    # num_predict limita la respuesta: con contexto largo los modelos chicos a veces entran en
+    # un bucle de repetición y generan sin fin (se observó una consulta colgada 25 min).
+    return ChatOllama(model=modelo or MODELO_RAG, temperature=temperatura, base_url=OLLAMA_URL,
+                      num_predict=MAX_TOKENS_RESPUESTA, repeat_penalty=1.15)
 
 
 def crear_embeddings():
