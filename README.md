@@ -1,0 +1,104 @@
+# 🥑 HassGuard
+
+Agente local que **detecta enfermedades del aguacate Hass en una foto** y **recomienda cómo manejarlas** según documentos técnicos (AGROSAVIA, ICA, IICA), junto con los **insumos con registro ICA** autorizados para el cultivo.
+
+Proyecto final de **Teoría de Aprendizaje de Máquina (TAM)**. Parte del cuaderno base *AgroIA* (`referencia/`), que diagnosticaba con Gemini en la nube; aquí el diagnóstico lo hace una **CNN entrenada por nosotros** y el conocimiento sale de un **RAG local** con Ollama.
+
+## Cómo funciona
+
+```
+foto ──► CNN (hoja o fruto) ──► enfermedad + confianza
+                                   │
+                                   ▼
+             RAG con arnés sobre PDFs ──► manejo recomendado + citas (documento, página)
+                                   │
+                                   ▼
+          registro ICA (Excel) ──► productos para aguacate con esos ingredientes activos
+```
+
+| Pestaña | Qué hace |
+|---|---|
+| **Diagnóstico** | Foto → CNN → manejo según los documentos → insumos ICA (fungicidas) |
+| **Base de conocimiento** | Preguntas libres sobre los documentos; subir PDFs nuevos (libros, manuales) |
+| **Dashboard ICA** | Analítica del registro de plaguicidas: toxicidad, empresas, clases, filtro por cultivo |
+| **Insumos para aguacate** | Los 180 productos con registro ICA que incluyen aguacate |
+
+## Modelos de visión (transfer learning)
+
+MobileNetV2 preentrenada en ImageNet: primero se entrena solo la cabeza nueva (10 épocas) y luego se ajustan las últimas 40 capas con tasa de aprendizaje baja (hasta 25 épocas, parada temprana). Clases desbalanceadas compensadas con pesos por clase. Código: `App/entrenar_cnn.py`.
+
+| Modelo | Datos | Clases | Exactitud (prueba) | F1 macro |
+|---|---|---|---|---|
+| Frutos | 3.983 fotos (569 frutos), U. Chapingo | antracnosis, roña, sano | **83,9 %** | 0,83 |
+| Hojas | 2.097 fotos, 13 fincas del Valle del Cauca | sana, peca (*Pseudocercospora*), *Boeremia*, *Diaporthe/Cladosporium*, peca + alga | **72,4 %** | 0,70 |
+
+Matrices de confusión: `App/modelos/cnn_frutos_matriz.png`, `App/modelos/cnn_hojas_matriz.png`. Métricas completas por clase e historial de entrenamiento en `App/modelos/cnn_*_metricas.json`.
+
+Decisiones de preparación (`App/preparar_datos.py`):
+- **Frutos sin fuga de datos:** las 3.983 imágenes son 7 versiones (rotaciones/espejos) de 569 frutos; "Avocado 0001", "0570" y "1139" son el mismo. La división train/val/test (70/15/15) se hace **por fruto**, así ninguna fruta aparece en entrenamiento y prueba a la vez. Con división aleatoria la exactitud saldría inflada.
+- **Hojas recortadas:** en las fotos originales (3264×2448) la hoja ocupa ~5 %; se recorta un cuadrado alrededor de la hoja con la máscara de segmentación del dataset antes de reducir a 224×224.
+
+## Base de conocimiento (RAG con arnés)
+
+"Entrenar con documentos" se hace con **RAG**, no con *fine-tuning*: los PDFs se parten en fragmentos, se convierten en embeddings (`nomic-embed-text`) y se guardan en Chroma; ante una pregunta se recuperan los fragmentos relevantes y el modelo (`qwen2.5:1.5b`) responde **solo** con ellos. Agregar un libro nuevo es subir el PDF: no hay que reentrenar nada.
+
+Un modelo de 1,5 B parámetros no obedece de forma fiable "responde solo con el documento", así que filtros deterministas lo rodean (`App/conocimiento.py`):
+
+1. **Distancia:** si ni el fragmento más cercano se parece a la pregunta (> 0,38), se rechaza (ej. "¿capital de Francia?").
+2. **Términos distintivos:** el tema concreto (ej. "boeremia") debe aparecer en los fragmentos; si no, "no tengo información". Si los embeddings no lo traen, se busca por palabra en toda la colección.
+3. **Soporte:** los términos de la respuesta deben estar en los fragmentos; si el modelo agregó datos propios, se descarta y se muestra el **extracto textual** de los documentos con su cita.
+
+Documentos incluidos (se descargan con `python descargar_documentos.py`; no se suben al repo por derechos de autor):
+
+| Documento | Fuente |
+|---|---|
+| Reconocimiento de las principales limitantes fitosanitarias del aguacate Hass (2023) | AGROSAVIA |
+| Enfermedades en el cultivo del aguacate Hass en Antioquia | AGROSAVIA |
+| Prácticas de manejo sostenible para el cultivo de aguacate | AGROSAVIA |
+| Manejo fitosanitario del aguacate Hass – temporada invernal (2012) | ICA |
+| Prevenga y maneje la pudrición radical por *Phytophthora cinnamomi* (2016) | ICA |
+| Enfermedades del aguacate – Tamayo (2007), Revista Politécnica | Tamayo Molano |
+| Manual de plagas y enfermedades del aguacate Hass en Guatemala | IICA |
+
+## Registro ICA (ETL)
+
+`App/ica.py` limpia `PUBLICACION-BD_RN-RF-4.xlsx` (registro nacional de plaguicidas químicos): une las dos hojas con encabezados distintos, normaliza categorías toxicológicas mal escritas (`lll` → III, `1A` → IA), clases de producto con erratas (`HERBCIDA`, `FUGICIDA`, `INSECTICIDA – ACARICIDA`) y cultivos con y sin tilde. Resultado: 2.921 registros en `App/datos_ica/base_ica_limpia.csv`, 180 autorizados para aguacate.
+
+## Instalación y uso (Windows, Python 3.12)
+
+```powershell
+cd App
+py -3.12 -m pip install -r requirements.txt
+py -3.12 descargar_documentos.py
+ollama pull qwen2.5:1.5b
+ollama pull nomic-embed-text
+py -3.12 HASSGUARD.py          # abre http://127.0.0.1:7860
+```
+
+La primera vez, en **Base de conocimiento → Indexar documentos** (unos 8 minutos en CPU; después carga en segundos).
+
+Reentrenar los modelos (opcional; los `.keras` ya están en `App/modelos/`):
+
+```powershell
+# datasets en datos/ (no se suben al repo):
+#   datos/hass/dataset_HASS/  ← Mendeley 10.17632/kb8gkdpggh (dataset_HASS.rar, 4,5 GB)
+#   datos/frutos/             ← kaggle datasets download camposfe1/clasifiacin-de-enfermedades-del-aguacatero --unzip
+py -3.12 preparar_datos.py
+py -3.12 entrenar_cnn.py hojas frutos     # ~30 min en CPU
+```
+
+Tests: `py -3.12 -m pytest -q tests`
+
+## Limitaciones
+
+- El resultado es una **sospecha visual**: las etiquetas de ambos datasets se asignaron a simple vista, sin confirmación de laboratorio. Confirmá con un ingeniero agrónomo antes de aplicar cualquier producto.
+- **Frutos:** el dataset tiene el fondo removido; fotos con fondo pueden bajar la exactitud. La antracnosis es la clase más difícil (recall 0,64).
+- **Hojas:** clases asociadas a fincas concretas (p. ej. *Boeremia* solo en Roldanillo y Trujillo); el modelo puede aprender rasgos del lugar además de la enfermedad. "Peca + alga" es la clase más débil (F1 0,52).
+- **Boeremia y Diaporthe/Cladosporium** no aparecen en los documentos públicos encontrados: el agente responde "no tengo información" hasta que se suba un documento que las trate.
+- El modelo de lenguaje de 1,5 B a veces mezcla información de otra plaga al resumir (observado con antracnosis); por eso se muestran siempre las fuentes y los insumos se limitan a fungicidas. Un modelo mayor (`qwen2.5:3b`) mejora los resúmenes.
+
+## Datos y créditos
+
+- Hojas: Rivadeneira-Bolaños, F. E. et al. *Hass Avocado Leaf Image and Segmentation Mask Dataset from Valle del Cauca, Colombia*. Mendeley Data, DOI 10.17632/kb8gkdpggh.1
+- Frutos: Campos-Ferreira, U. E. *Clasificación de enfermedades del aguacatero*. Kaggle (camposfe1), Universidad Autónoma Chapingo.
+- Registro de plaguicidas: Instituto Colombiano Agropecuario (ICA).
