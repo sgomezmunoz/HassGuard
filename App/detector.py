@@ -1,0 +1,94 @@
+"""Detector de enfermedades del aguacate a partir de una foto (CNN propias, ver entrenar_cnn.py).
+
+Dos modelos:
+  - hojas:  sana, pecosa (Pseudocercospora), boeremia, diaporthe_cladosporium, pecosa_y_alga
+  - frutos: sano, rona (roña), antracnosis
+El resultado es una sospecha visual con su confianza, no un diagnóstico confirmado: las
+etiquetas de los datasets se asignaron a simple vista, sin análisis de laboratorio.
+"""
+import json
+import os
+
+import numpy as np
+
+CARPETA = os.path.dirname(os.path.abspath(__file__))
+MODELOS = os.path.join(CARPETA, "modelos")
+TAMANO = 224
+UMBRAL_CONFIANZA = 0.6
+
+# Ficha por clase: nombre para mostrar, agente causal y la consulta que el agente hace a la
+# base de conocimiento (términos que aparecen en los documentos AGROSAVIA/ICA).
+FICHAS = {
+    "sana": {"nombre": "Hoja sana", "agente": "—"},
+    "sano": {"nombre": "Fruto sano", "agente": "—"},
+    "pecosa": {"nombre": "Peca o mancha negra", "agente": "Pseudocercospora purpurea (hongo)",
+               "consulta": "peca (Pseudocercospora)"},
+    "pecosa_y_alga": {"nombre": "Peca + mancha de alga", "agente": "Pseudocercospora purpurea + Cephaleuros virescens (alga)",
+                      "consulta": "mancha de alga (Cephaleuros virescens)", "consulta_extra": "peca (Pseudocercospora)"},
+    "boeremia": {"nombre": "Mancha foliar por Boeremia", "agente": "Boeremia sp. (hongo)",
+                 "consulta": "Boeremia"},
+    "diaporthe_cladosporium": {"nombre": "Mancha foliar por Diaporthe / Cladosporium",
+                               "agente": "Diaporthe sp. / Cladosporium sp. (hongos)",
+                               "consulta": "Diaporthe o Cladosporium"},
+    "rona": {"nombre": "Roña", "agente": "Sphaceloma perseae (hongo)", "consulta": "roña (Sphaceloma perseae)"},
+    "antracnosis": {"nombre": "Antracnosis", "agente": "Colletotrichum gloeosporioides (hongo)",
+                    "consulta": "antracnosis (Colletotrichum)"},
+}
+
+_cache = {}
+
+
+def interpretar(probabilidades, clases, umbral=UMBRAL_CONFIANZA):
+    """Top-3 ordenado, clase ganadora y si la confianza alcanza el umbral."""
+    orden = np.argsort(probabilidades)[::-1][:3]
+    top = [(clases[i], float(probabilidades[i])) for i in orden]
+    clase, confianza = top[0]
+    return {"top": top, "clase": clase, "confianza": confianza,
+            "confiable": confianza >= umbral, "sana": clase in ("sana", "sano")}
+
+
+def modelo_disponible(tipo):
+    return os.path.exists(os.path.join(MODELOS, f"cnn_{tipo}.keras"))
+
+
+def cargar_modelo(tipo):
+    if tipo not in _cache:
+        import tensorflow as tf
+        modelo = tf.keras.models.load_model(os.path.join(MODELOS, f"cnn_{tipo}.keras"))
+        with open(os.path.join(MODELOS, f"cnn_{tipo}_clases.json"), encoding="utf-8") as f:
+            _cache[tipo] = (modelo, json.load(f))
+    return _cache[tipo]
+
+
+def preprocesar(imagen):
+    """Recorte cuadrado central y 224x224, como en el entrenamiento (la hoja o el fruto
+    debe ocupar la mayor parte de la foto)."""
+    from PIL import ImageOps
+    imagen = ImageOps.exif_transpose(imagen).convert("RGB")
+    lado = min(imagen.size)
+    izq, arriba = (imagen.width - lado) // 2, (imagen.height - lado) // 2
+    imagen = imagen.crop((izq, arriba, izq + lado, arriba + lado)).resize((TAMANO, TAMANO))
+    return np.asarray(imagen, dtype="float32")[None]
+
+
+def diagnosticar(imagen, tipo):
+    """imagen: PIL.Image; tipo: 'hojas' o 'frutos'. Devuelve el dict de interpretar + ficha."""
+    modelo, clases = cargar_modelo(tipo)
+    probabilidades = modelo.predict(preprocesar(imagen), verbose=0)[0]
+    resultado = interpretar(probabilidades, clases)
+    resultado["ficha"] = FICHAS.get(resultado["clase"], {"nombre": resultado["clase"], "agente": "?"})
+    return resultado
+
+
+def resumen_markdown(resultado):
+    ficha = resultado["ficha"]
+    lineas = [f"### {ficha['nombre']} — confianza {resultado['confianza']:.0%}",
+              f"Agente causal asociado: *{ficha['agente']}*", "",
+              "| Clase | Probabilidad |", "|---|---|"]
+    lineas += [f"| {FICHAS.get(c, {'nombre': c})['nombre']} | {p:.1%} |" for c, p in resultado["top"]]
+    if not resultado["confiable"]:
+        lineas += ["", f"⚠️ Confianza menor a {UMBRAL_CONFIANZA:.0%}: el modelo no está seguro. Tomá otra foto "
+                   "más cerca, con buena luz y con la hoja o el fruto ocupando casi toda la imagen."]
+    lineas += ["", "_Sospecha visual de un modelo entrenado con fotos etiquetadas a simple vista; "
+               "confirmala con un ingeniero agrónomo o un laboratorio de diagnóstico._"]
+    return "\n".join(lineas)
