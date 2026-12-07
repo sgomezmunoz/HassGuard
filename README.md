@@ -20,7 +20,7 @@ foto ──► CNN (hoja o fruto) ──► enfermedad + confianza
 |---|---|
 | **Diagnóstico** | Foto → CNN → manejo según los documentos → insumos ICA (fungicidas) |
 | **Base de conocimiento** | Preguntas libres sobre los documentos; subir PDFs nuevos (libros, manuales) |
-| **Dashboard ICA** | Analítica del registro de plaguicidas: toxicidad, empresas, clases, filtro por cultivo |
+| **Dashboard ICA** | Analítica de los plaguicidas con registro ICA para aguacate: toxicidad, empresas, clases, filtro por clase |
 | **Insumos para aguacate** | Los 180 productos con registro ICA que incluyen aguacate |
 
 ## Modelos de visión (transfer learning)

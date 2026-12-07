@@ -133,11 +133,17 @@ def insumos_aguacate(df, clase=None, ingredientes=None):
     return resultado
 
 
-def lista_cultivos(df, minimo=5):
-    """Individual crops (the CULTIVO column holds comma or dash separated lists)."""
-    cultivos = df["CULTIVO"].map(_sin_tildes).str.split(r"\s*[,;]\s*|\s+-\s+|\s+Y\s+").explode().str.strip()
-    conteo = cultivos[cultivos.str.len() > 2].value_counts()
-    return sorted(conteo[conteo >= minimo].index)
+def datos_dashboard(df, clase):
+    """Avocado-only records for the dashboard, filtered by exact product class."""
+    sel = df[df["APLICA AGUACATE"]]
+    if clase != "TODAS":
+        sel = sel[sel["CLASE DE PRODUCTO"] == clase]
+    return sel
+
+
+def clases_dashboard(df):
+    """Product classes present among avocado records, for the dashboard filter."""
+    return ["TODAS"] + sorted(c for c in df.loc[df["APLICA AGUACATE"], "CLASE DE PRODUCTO"].unique() if c)
 
 
 # ---------------------------------------------------------------- interface
@@ -149,8 +155,8 @@ def indicadores(sel, total):
     """KPI del filtro: [(etiqueta, valor, nota)] para los bloques del dashboard."""
     n = len(sel)
     fungicidas = sel["CLASE DE PRODUCTO"].str.contains("FUNGICIDA", na=False).sum() / n if n else 0.0
-    return [("Registros", str(n), f"de {total}"),
-            ("Aguacate", str(int(sel["APLICA AGUACATE"].sum())), "autorizados"),
+    return [("Registros", str(n), f"de {total} para aguacate"),
+            ("Ingredientes", str(sel["INGREDIENTE ACTIVO"].nunique()), "activos distintos"),
             ("Fungicidas", f"{fungicidas:.0%}", "del filtro"),
             ("Empresas", str(sel["NOMBRE EMPRESA"].nunique()), "distintas")]
 
@@ -215,16 +221,12 @@ def construir_pestanas_ica():
     import estilo
 
     df = cargar_base()
-    cultivos = ["TODOS"] + lista_cultivos(df)
     clases = ["TODAS"] + sorted(c for c in df["CLASE DE PRODUCTO"].unique() if c)
+    total_aguacate = int(df["APLICA AGUACATE"].sum())
 
-    def filtrar(cultivo, clase):
-        sel = df
-        if cultivo != "TODOS":
-            sel = sel[sel["CULTIVO"].str.contains(re.escape(cultivo), na=False)]
-        if clase != "TODAS":
-            sel = sel[sel["CLASE DE PRODUCTO"] == clase]
-        resumen = estilo.kpis_html(indicadores(sel, len(df)))
+    def filtrar(clase):
+        sel = datos_dashboard(df, clase)
+        resumen = estilo.kpis_html(indicadores(sel, total_aguacate))
         return (resumen, *_figuras(sel), sel[COLUMNAS_TABLA])
 
     def filtrar_aguacate(clase, texto):
@@ -237,10 +239,9 @@ def construir_pestanas_ica():
     with gr.Tab("Dashboard ICA"):
         with gr.Column(elem_classes="hg-card"):
             gr.HTML(estilo.titulo("Dashboard analítico del ICA",
-                                  "Registro nacional de plaguicidas químicos de uso agrícola"))
+                                  "Plaguicidas químicos con registro ICA autorizados para aguacate"))
             with gr.Row():
-                cultivo = gr.Dropdown(cultivos, value="AGUACATE" if "AGUACATE" in cultivos else "TODOS", label="Cultivo")
-                clase = gr.Dropdown(clases, value="TODAS", label="Clase de producto")
+                clase = gr.Dropdown(clases_dashboard(df), value="TODAS", label="Clase de producto")
         resumen = gr.HTML()
         with gr.Row(equal_height=True):
             with gr.Column(elem_classes="hg-card", min_width=220):
@@ -253,8 +254,7 @@ def construir_pestanas_ica():
             gr.HTML(estilo.titulo("Registros del filtro"))
             tabla = gr.Dataframe(wrap=True, show_label=False)
         salidas = [resumen, g_tox, g_emp, g_cla, tabla]
-        cultivo.change(filtrar, [cultivo, clase], salidas)
-        clase.change(filtrar, [cultivo, clase], salidas)
+        clase.change(filtrar, [clase], salidas)
 
     with gr.Tab("Insumos para aguacate"):
         with gr.Column(elem_classes="hg-card"):
@@ -270,4 +270,4 @@ def construir_pestanas_ica():
         clase_a.change(filtrar_aguacate, [clase_a, texto_a], [resumen_a, tabla_a])
         texto_a.submit(filtrar_aguacate, [clase_a, texto_a], [resumen_a, tabla_a])
 
-    return [(filtrar, [cultivo, clase], salidas), (filtrar_aguacate, [clase_a, texto_a], [resumen_a, tabla_a])]
+    return [(filtrar, [clase], salidas), (filtrar_aguacate, [clase_a, texto_a], [resumen_a, tabla_a])]

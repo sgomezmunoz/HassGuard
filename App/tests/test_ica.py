@@ -29,11 +29,6 @@ def test_normaliza_clase_de_producto():
     assert ica.normalizar_clase("") == "SIN DATO"
 
 
-def test_lista_cultivos_unifica_tildes_y_conserva_enie():
-    df = pd.DataFrame({"CULTIVO": ["CAFÉ, AJÍ", "CAFE - AJI", "CAÑA DE AZUCAR, CAFE"]})
-    assert ica.lista_cultivos(df, minimo=1) == ["AJI", "CAFE", "CAÑA DE AZUCAR"]
-
-
 def test_limpiar_tabla_unifica_texto_y_detecta_aguacate():
     crudo = pd.DataFrame({
         "No REGISTRO": [1, 2],
@@ -62,3 +57,14 @@ def test_insumos_aguacate_filtra_por_clase():
     })
     assert ica.insumos_aguacate(df, clase="FUNGICIDA")["NOMBRE DEL PRODUCTO"].tolist() == ["A"]
     assert ica.insumos_aguacate(df)["NOMBRE DEL PRODUCTO"].tolist() == ["A", "B"]
+
+
+def test_dashboard_muestra_solo_registros_de_aguacate_y_filtra_clase_exacta():
+    df = pd.DataFrame({
+        "NOMBRE DEL PRODUCTO": ["A", "B", "C", "D"],
+        "CLASE DE PRODUCTO": ["FUNGICIDA", "FUNGICIDA BACTERICIDA", "FUNGICIDA", "INSECTICIDA"],
+        "APLICA AGUACATE": [True, True, False, True],
+    })
+    assert ica.datos_dashboard(df, "TODAS")["NOMBRE DEL PRODUCTO"].tolist() == ["A", "B", "D"]
+    assert ica.datos_dashboard(df, "FUNGICIDA")["NOMBRE DEL PRODUCTO"].tolist() == ["A"]
+    assert ica.clases_dashboard(df) == ["TODAS", "FUNGICIDA", "FUNGICIDA BACTERICIDA", "INSECTICIDA"]

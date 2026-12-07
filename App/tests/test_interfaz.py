@@ -76,9 +76,11 @@ def test_fuentes_stream_vacio_tiene_mensaje():
 
 
 def test_indicadores_ica_se_calculan_del_filtro():
-    df = pd.DataFrame({"APLICA AGUACATE": [True, False, True, True],
+    df = pd.DataFrame({"APLICA AGUACATE": [True, True, True, True],
                        "CLASE DE PRODUCTO": ["FUNGICIDA", "INSECTICIDA", "FUNGICIDA BACTERICIDA", "HERBICIDA"],
+                       "INGREDIENTE ACTIVO": ["COBRE", "X", "COBRE", "Y"],
                        "NOMBRE EMPRESA": ["A", "B", "A", "C"]})
-    assert ica.indicadores(df, total=10) == [("Registros", "4", "de 10"), ("Aguacate", "3", "autorizados"),
+    assert ica.indicadores(df, total=10) == [("Registros", "4", "de 10 para aguacate"),
+                                              ("Ingredientes", "3", "activos distintos"),
                                               ("Fungicidas", "50%", "del filtro"), ("Empresas", "3", "distintas")]
     assert ica.indicadores(df.iloc[0:0], total=10)[2] == ("Fungicidas", "0%", "del filtro")
