@@ -23,6 +23,7 @@ import json
 import os
 import re
 import shutil
+import threading
 import traceback
 import unicodedata
 import urllib.request
@@ -66,7 +67,10 @@ PAQUETES = ('python -m pip install "langchain>=0.3,<0.4" "langchain-community>=0
             '"langchain-ollama>=0.2,<0.4" chromadb pypdf')
 
 # Índice cargado (la app es local y de un solo usuario)
-_estado = {"chroma": None}
+_estado = {"chroma": None, "indexando": False, "error_indexado": None}
+# Un solo escritor a la vez sobre Chroma y el manifiesto: el indexado al arrancar corre en
+# un hilo y puede coincidir con "Indexar documentos" o "Agregar PDF" desde la interfaz.
+_bloqueo_indice = threading.RLock()
 
 
 def con_errores(fn):
@@ -161,7 +165,11 @@ def _abrir_indice():
     """Abre (o crea) la colección de Chroma en disco; se reutiliza mientras viva la app.
     Si la colección tiene datos que el manifiesto no respalda (versión vieja o manifiesto
     perdido), se vacía para reconstruirla desde cero."""
-    if _estado["chroma"] is None:
+    if _estado["chroma"] is not None:
+        return _estado["chroma"]
+    with _bloqueo_indice:
+        if _estado["chroma"] is not None:  # otro hilo lo abrió mientras esperábamos
+            return _estado["chroma"]
         from langchain_community.vectorstores import Chroma
         os.makedirs(CARPETA_INDICE, exist_ok=True)
 
@@ -213,16 +221,47 @@ def _sin_progreso(*args, **kwargs):
 def listar_documentos():
     """Markdown con los documentos indexados."""
     manifiesto = leer_manifiesto()
+    aviso = ""
+    if _estado["indexando"]:
+        aviso = ("⏳ **Indexando los documentos en segundo plano** (la primera vez tarda unos 8 "
+                 "minutos en CPU). Recargá la página para ver el avance.\n\n")
+    elif _estado["error_indexado"]:
+        aviso = (f"⚠️ No se pudieron indexar los documentos automáticamente: {_estado['error_indexado']}. "
+                 "Revisá que Ollama esté corriendo y apretá **Indexar documentos**.\n\n")
     if not manifiesto:
-        return "Todavía no hay documentos indexados."
+        return aviso + "Todavía no hay documentos indexados."
     filas = [f"- **{d['nombre']}** · {d['paginas']} páginas, {d['fragmentos']} fragmentos · *{d['descripcion']}*"
              for d in sorted(manifiesto.values(), key=lambda d: d["nombre"].lower())]
-    return f"📚 **{len(filas)} documentos indexados:**\n\n" + "\n".join(filas)
+    return aviso + f"📚 **{len(filas)} documentos indexados:**\n\n" + "\n".join(filas)
+
+
+def iniciar_indexado_inicial():
+    """Al arrancar la app, indexa en un hilo los PDF de `documentos/` que falten (los 7
+    originales vienen en el repo). Si el índice ya está calculado, solo lo carga del disco.
+    Un fallo (p. ej. Ollama apagado) no detiene la app: se muestra en la lista de documentos."""
+    def tarea():
+        _estado["indexando"], _estado["error_indexado"] = True, None
+        try:
+            indexar_documentos()
+        except Exception as error:
+            _estado["error_indexado"] = str(error) or type(error).__name__
+            traceback.print_exc()
+        finally:
+            _estado["indexando"] = False
+
+    hilo = threading.Thread(target=tarea, name="indexado-inicial", daemon=True)
+    hilo.start()
+    return hilo
 
 
 def indexar_documentos(progreso=None):
     """Indexa cada PDF de `documentos/` que no esté en el manifiesto y carga el índice
     existente. `progreso(fraccion, desc=...)` es opcional (p. ej. gr.Progress)."""
+    with _bloqueo_indice:
+        return _indexar_documentos(progreso)
+
+
+def _indexar_documentos(progreso):
     progreso = progreso or _sin_progreso
     os.makedirs(CARPETA_DOCUMENTOS, exist_ok=True)
     manifiesto = leer_manifiesto()
@@ -236,6 +275,7 @@ def indexar_documentos(progreso=None):
 
     _abrir_indice()  # carga el índice del disco aunque no haya nada nuevo
     if not pendientes:
+        _estado["error_indexado"] = None  # un reintento exitoso borra el error del arranque
         progreso(1.0, desc="Índice ya calculado: cargado del disco")
         return listar_documentos()
 
@@ -257,6 +297,7 @@ def indexar_documentos(progreso=None):
                               "paginas": len(paginas), "fragmentos": len(fragmentos)}
         _guardar_manifiesto(manifiesto)
         nuevos.append(nombre)
+    _estado["error_indexado"] = None
     progreso(1.0, desc="Índice actualizado")
     aviso = (f"\n\n⚠️ Sin texto extraíble (¿escaneados?): {', '.join(sin_texto)}" if sin_texto else "")
     return f"✅ Indexados ahora: {', '.join(nuevos) or 'ninguno'}.{aviso}\n\n{listar_documentos()}"
@@ -272,6 +313,11 @@ def agregar_pdf(archivo, descripcion, progreso=gr.Progress()):
     if not ruta.lower().endswith(".pdf"):
         raise gr.Error("El archivo no es un PDF válido. Subí solo archivos .pdf.")
 
+    with _bloqueo_indice:
+        return _agregar_pdf(ruta, descripcion, progreso)
+
+
+def _agregar_pdf(ruta, descripcion, progreso):
     nombre = os.path.basename(ruta)
     huella = _huella(ruta)
     manifiesto = leer_manifiesto()
@@ -543,7 +589,7 @@ def construir_pestana_conocimiento():
                                          allow_custom_value=True)
             with gr.Column(scale=1, elem_classes="hg-card"):
                 gr.HTML(estilo.titulo("Documentos indexados"))
-                documentos = gr.Markdown(listar_documentos())
+                documentos = gr.Markdown(listar_documentos)  # se recalcula al abrir/recargar la página
             with gr.Column(scale=1, elem_classes="hg-card"):
                 gr.HTML(estilo.titulo("Agregar PDF", "La descripción es obligatoria"))
                 pdf = gr.File(label="PDF adicional", file_types=[".pdf"])

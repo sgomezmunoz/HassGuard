@@ -58,7 +58,7 @@ Un modelo de 1,5 B parámetros no obedece de forma fiable "responde solo con el 
 2. **Términos distintivos:** el tema concreto (ej. "boeremia") debe aparecer en los fragmentos; si no, "no tengo información". Si los embeddings no lo traen, se busca por palabra en toda la colección.
 3. **Soporte:** los términos de la respuesta deben estar en los fragmentos; si el modelo agregó datos propios, se descarta y se muestra el **extracto textual** de los documentos con su cita.
 
-Documentos incluidos (se descargan con `python descargar_documentos.py`; no se suben al repo por derechos de autor):
+Documentos incluidos en `App/documentos/` (publicaciones técnicas públicas, incluidas en el repo con fines académicos y con su fuente citada; `descargar_documentos.py` las vuelve a bajar si faltan). Los PDF que sube cada usuario desde la app no se suben al repo:
 
 | Documento | Fuente |
 |---|---|
@@ -79,13 +79,12 @@ Documentos incluidos (se descargan con `python descargar_documentos.py`; no se s
 ```powershell
 cd App
 py -3.12 -m pip install -r requirements.txt
-py -3.12 descargar_documentos.py
 ollama pull qwen2.5:1.5b
 ollama pull nomic-embed-text
 py -3.12 HASSGUARD.py          # abre http://127.0.0.1:7860
 ```
 
-La primera vez, en **Base de conocimiento → Indexar documentos** (unos 8 minutos en CPU; después carga en segundos).
+Al arrancar, la app indexa sola en segundo plano los documentos que falten (la primera vez, unos 8 minutos en CPU; después carga el índice del disco en segundos). El avance se ve en **Base de conocimiento** al recargar la página; si Ollama no estaba corriendo, avisa ahí y se puede reintentar con **Indexar documentos**.
 
 Reentrenar los modelos (opcional; los `.keras` ya están en `App/modelos/`):
 

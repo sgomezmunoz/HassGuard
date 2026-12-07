@@ -135,3 +135,132 @@ def test_reordena_candidatos_para_traer_el_fragmento_de_la_enfermedad():
     assert aceptada is True and llm.llamadas == 1
     assert "Distancia 0.20" in detalle  # el filtro 1 usa la mejor distancia sin reordenar
     assert detalle.index("manual_ica.pdf, página 27") < detalle.index("general.pdf")
+
+
+# ------------------------------------------------------------
+# Indexado automático de los documentos originales al arrancar
+# ------------------------------------------------------------
+import subprocess  # noqa: E402
+import threading  # noqa: E402
+
+import pytest  # noqa: E402
+
+import descargar_documentos  # noqa: E402
+
+RAIZ_REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+
+@pytest.fixture
+def estado_limpio(monkeypatch):
+    monkeypatch.setitem(kb._estado, "indexando", False)
+    monkeypatch.setitem(kb._estado, "error_indexado", None)
+    monkeypatch.setattr(kb, "leer_manifiesto", lambda: {})
+
+
+def test_indexado_inicial_corre_en_segundo_plano_y_avisa_mientras_dura(monkeypatch, estado_limpio):
+    liberar, empezo = threading.Event(), threading.Event()
+
+    def indexar_lento(progreso=None):
+        empezo.set()
+        liberar.wait(5)
+
+    monkeypatch.setattr(kb, "indexar_documentos", indexar_lento)
+    hilo = kb.iniciar_indexado_inicial()
+    assert empezo.wait(5) and hilo.is_alive() and hilo.daemon
+    assert "Indexando los documentos en segundo plano" in kb.listar_documentos()
+    liberar.set()
+    hilo.join(5)
+    assert not hilo.is_alive()
+    assert kb.listar_documentos() == "Todavía no hay documentos indexados."
+
+
+def test_indexado_inicial_sin_ollama_no_rompe_la_app_y_lo_informa(monkeypatch, estado_limpio):
+    def sin_ollama(progreso=None):
+        raise ConnectionError("Ollama no responde")
+
+    monkeypatch.setattr(kb, "indexar_documentos", sin_ollama)
+    hilo = kb.iniciar_indexado_inicial()
+    hilo.join(5)
+    texto = kb.listar_documentos()
+    assert "No se pudieron indexar los documentos automáticamente" in texto
+    assert "Ollama no responde" in texto
+    assert "Indexar documentos" in texto
+    assert not kb._estado["indexando"]
+
+
+def _preparar_indice_falso(monkeypatch, tmp_path):
+    carpeta = tmp_path / "documentos"
+    carpeta.mkdir()
+    monkeypatch.setattr(kb, "CARPETA_DOCUMENTOS", str(carpeta))
+    monkeypatch.setattr(kb, "_abrir_indice", lambda: None)
+    monkeypatch.setattr(kb, "_fragmentar", lambda ruta, nombre: ([1, 2], ["f1", "f2", "f3"]))
+    monkeypatch.setattr(kb, "_indexar_pdf", lambda *a: None)
+    manifiesto = {}
+    monkeypatch.setattr(kb, "leer_manifiesto", lambda: dict(manifiesto))
+    monkeypatch.setattr(kb, "_guardar_manifiesto", lambda m: manifiesto.update(m))
+    monkeypatch.setitem(kb._estado, "indexando", False)
+    monkeypatch.setitem(kb._estado, "error_indexado", None)
+    return carpeta, manifiesto
+
+
+def _espera_al_bloqueo(funcion):
+    """Corre `funcion` con el bloqueo del índice tomado: debe esperar y terminar al soltarlo."""
+    resultado = {}
+    with kb._bloqueo_indice:
+        hilo = threading.Thread(target=lambda: resultado.setdefault("salida", funcion()))
+        hilo.start()
+        hilo.join(0.3)
+        assert hilo.is_alive(), "no esperó al bloqueo del índice"
+    hilo.join(5)
+    assert not hilo.is_alive()
+    return resultado["salida"]
+
+
+def test_indexar_documentos_espera_al_bloqueo_y_sigue_indexando_pendientes(monkeypatch, tmp_path):
+    carpeta, manifiesto = _preparar_indice_falso(monkeypatch, tmp_path)
+    (carpeta / "manual.pdf").write_bytes(b"%PDF-1.4 manual")
+    salida = _espera_al_bloqueo(kb.indexar_documentos)
+    assert "Indexados ahora: manual.pdf" in salida
+    assert [d["nombre"] for d in manifiesto.values()] == ["manual.pdf"]
+
+
+def test_agregar_pdf_espera_al_bloqueo_y_sigue_agregando(monkeypatch, tmp_path):
+    carpeta, manifiesto = _preparar_indice_falso(monkeypatch, tmp_path)
+    origen = tmp_path / "nuevo.pdf"
+    origen.write_bytes(b"%PDF-1.4 nuevo")
+    salida = _espera_al_bloqueo(lambda: kb.agregar_pdf(str(origen), "Guía de poscosecha",
+                                                       progreso=lambda *a, **k: None))
+    assert "**nuevo.pdf** agregado: 2 páginas → 3 fragmentos" in salida
+    assert (carpeta / "nuevo.pdf").exists()
+    assert [d["descripcion"] for d in manifiesto.values()] == ["Guía de poscosecha"]
+
+
+def test_los_documentos_originales_no_los_ignora_git():
+    rutas = [os.path.join("App", "documentos", n) for n in descargar_documentos.DOCUMENTOS]
+    try:
+        r = subprocess.run(["git", "check-ignore", *rutas], cwd=RAIZ_REPO, capture_output=True, text=True)
+    except FileNotFoundError:
+        pytest.skip("git no está instalado")
+    assert r.stdout.strip() == "", f"ignorados por .gitignore: {r.stdout}"
+    otro = subprocess.run(["git", "check-ignore", os.path.join("App", "documentos", "subido_por_usuario.pdf")],
+                          cwd=RAIZ_REPO, capture_output=True, text=True)
+    assert otro.stdout.strip(), "los PDF que sube el usuario deben seguir fuera del repo"
+
+
+def test_reindexar_a_mano_borra_el_error_del_arranque(monkeypatch, tmp_path):
+    carpeta, manifiesto = _preparar_indice_falso(monkeypatch, tmp_path)
+    (carpeta / "manual.pdf").write_bytes(b"%PDF-1.4 manual")
+    llamadas = []
+
+    def indexar_pdf(*a):
+        llamadas.append(1)
+        if len(llamadas) == 1:
+            raise ConnectionError("Ollama no responde")
+
+    monkeypatch.setattr(kb, "_indexar_pdf", indexar_pdf)
+    kb.iniciar_indexado_inicial().join(5)
+    assert "No se pudieron indexar" in kb.listar_documentos()
+    salida = kb.indexar_documentos()
+    assert "Indexados ahora: manual.pdf" in salida
+    assert "No se pudieron indexar" not in salida
+    assert "No se pudieron indexar" not in kb.listar_documentos()

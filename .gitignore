@@ -3,6 +3,14 @@ __pycache__/
 datos/
 App/indices_conocimiento/
 App/documentos/*.pdf
+# Los 7 documentos públicos originales sí van al repo (los que sube el usuario no)
+!App/documentos/agrosavia_limitantes_fitosanitarias_hass.pdf
+!App/documentos/agrosavia_enfermedades_hass_antioquia.pdf
+!App/documentos/agrosavia_practicas_manejo_sostenible.pdf
+!App/documentos/ica_manejo_fitosanitario_hass_invernal.pdf
+!App/documentos/ica_pudricion_radical_phytophthora.pdf
+!App/documentos/tamayo_2007_enfermedades_aguacate.pdf
+!App/documentos/iica_manual_plagas_enfermedades_hass_guatemala.pdf
 INTERFAZ_REf.png
 INTERFAZ_REF.png
 App/experimentos/

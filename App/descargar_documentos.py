@@ -1,7 +1,8 @@
 """Descarga los documentos públicos de la base de conocimiento a documentos/.
 
-Los PDF no se suben al repositorio (derechos de autor de cada entidad); este script los baja
-de sus fuentes oficiales. Uso:  python descargar_documentos.py
+Los 7 PDF ya vienen en el repositorio (publicaciones públicas, con su fuente citada en el
+README); este script solo los vuelve a bajar de sus fuentes oficiales si alguno falta.
+Uso:  python descargar_documentos.py
 """
 import os
 import urllib.request
