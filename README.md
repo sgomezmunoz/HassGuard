@@ -107,7 +107,7 @@ Medir el RAG con un banco fijo de preguntas (respuestas esperadas y ajenas) y co
 - **Frutos:** el dataset tiene el fondo removido; fotos con fondo pueden bajar la exactitud. La antracnosis es la clase más difícil (recall 0,71): el error típico es un fruto enfermo clasificado como sano.
 - **Hojas:** clases asociadas a fincas concretas (p. ej. *Boeremia* solo en Roldanillo y Trujillo); el modelo puede aprender rasgos del lugar además de la enfermedad. "Peca + alga" es la clase más débil (F1 0,62).
 - **Boeremia** no aparece en ninguna publicación técnica sobre aguacate (la etiqueta del dataset es visual): el agente responde "no tengo información" y muestra una nota que lo explica y sugiere confirmar con un agrónomo. **Diaporthe** aparece con su nombre anterior, *Phomopsis* (el arnés trata ambos nombres como sinónimos), pero como pudrición peduncular del fruto y sin recomendaciones de manejo; *Cladosporium* no aparece.
-- El modelo de lenguaje de 1,5 B a veces mezcla información de otra plaga al resumir (observado con antracnosis); por eso se muestran siempre las fuentes y los insumos se limitan a fungicidas. Un modelo mayor (`qwen2.5:3b`) mejora los resúmenes.
+- El modelo de lenguaje de 1,5 B a veces mezcla información de otra plaga al resumir (observado con antracnosis); por eso se muestran siempre las fuentes y los insumos se limitan a fungicidas. Medido con `evaluar_rag.py` (15 preguntas, CPU): `qwen2.5:1.5b` acierta 13/15 en ~28 s por pregunta y `qwen2.5:3b` 12/15 en ~45 s (rechaza la mancha de alga), así que se mantiene el de 1,5 B por defecto; el 3b se puede elegir en el desplegable.
 
 ## Datos y créditos
 
