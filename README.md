@@ -29,13 +29,14 @@ MobileNetV2 preentrenada en ImageNet: primero se entrena solo la cabeza nueva (1
 
 | Modelo | Datos | Clases | Exactitud (prueba) | F1 macro |
 |---|---|---|---|---|
-| Frutos | 3.983 fotos (569 frutos), U. Chapingo | antracnosis, roña, sano | **84,9 %** | 0,84 |
+| Frutos | 3.983 fotos (569 frutos), U. Chapingo + 73 fotos reales solo en train | antracnosis, roña, sano | **85,0 %** | 0,85 |
 | Hojas | 2.097 fotos, 13 fincas del Valle del Cauca | sana, peca (*Pseudocercospora*), *Boeremia*, *Diaporthe/Cladosporium*, peca + alga | **79,0 %** | 0,76 |
 
 Matrices de confusión: `App/modelos/cnn_frutos_matriz.png`, `App/modelos/cnn_hojas_matriz.png`. Métricas completas por clase e historial de entrenamiento en `App/modelos/cnn_*_metricas.json`.
 
 Decisiones de preparación (`App/preparar_datos.py`):
 - **Frutos sin fuga de datos:** las 3.983 imágenes son 7 versiones (rotaciones/espejos) de 569 frutos; "Avocado 0001", "0570" y "1139" son el mismo. La división train/val/test (70/15/15) se hace **por fruto**, así ninguna fruta aparece en entrenamiento y prueba a la vez. Con división aleatoria la exactitud saldría inflada.
+- **Fotos reales de frutos:** el dataset de Kaggle tiene frutos chicos, casi todos verdes, sobre fondo blanco. Con fotos reales de Hass sano (de cerca, maduro, con fondo) el modelo original decía "roña" con 92-100 % de confianza, porque la piel granulosa de cerca se parece a la costra de la roña. Se sumaron **solo a train** 67 fotos reales de Hass sano (3 frutos fotografiados desde varios ángulos + 17 de internet) y 6 de antracnosis (`datos/frutos_extra/`). Con solo fotos sanas el modelo aprendía un atajo ("foto real = sano") y dejaba pasar la antracnosis real; las fotos reales de antracnosis lo corrigieron en gran parte.
 - **Hojas recortadas:** en las fotos originales (3264×2448) la hoja ocupa ~5 %; se recorta un cuadrado alrededor de la hoja con la máscara de segmentación del dataset antes de reducir a 224×224.
 
 Experimentos para elegir el modelo (selección por exactitud de **validación**; la de prueba se reporta una sola vez):
@@ -46,7 +47,18 @@ Experimentos para elegir el modelo (selección por exactitud de **validación**;
 | EfficientNetB0, ajuste de 100 capas | 0,761 / 0,799 | — |
 | Promedio MobileNetV2 + EfficientNetB0 | 0,787 / 0,824 | — |
 | MobileNetV2 + TTA (giros y espejos al predecir) | 0,811 / 0,826 | — |
-| **MobileNetV2, ajuste de toda la red (elegido)** | **0,827 / 0,849** | **0,838 / 0,790** |
+| MobileNetV2, ajuste de toda la red | 0,827 / 0,849 | **0,838 / 0,790** |
+| + 50 fotos reales sanas (3 frutos) | 0,806 / 0,847 | — |
+| + 67 fotos reales sanas | 0,821 / 0,857 | — |
+| **+ 67 sanas + 6 antracnosis reales (elegido para frutos)** | **0,819 / 0,850** | — |
+
+En el test de Kaggle las cuatro variantes de MobileNetV2 completa son equivalentes (±1 % es ruido con 602 fotos). Lo que decide es un **banco aparte de 11 fotos reales** que no se usaron para entrenar (`datos/fotos_reales/`, `App/evaluar_fotos.py`):
+
+| Frutos, fotos reales | Sanos (5) | Antracnosis (5) | Roña (1) | Total |
+|---|---|---|---|---|
+| Modelo original | 0/5 | 2/5 | 1/1 | 3/11 |
+| + 67 sanas | 5/5 | 0/5 | 1/1 | 6/11 |
+| **+ 67 sanas + 6 antracnosis (elegido)** | **5/5** | **3/5** | **1/1** | **9/11** |
 
 ## Base de conocimiento (RAG con arnés)
 
@@ -107,7 +119,7 @@ Medir el RAG con un banco fijo de preguntas (respuestas esperadas y ajenas) y co
 ## Limitaciones
 
 - El resultado es una **sospecha visual**: las etiquetas de ambos datasets se asignaron a simple vista, sin confirmación de laboratorio. Confirmá con un ingeniero agrónomo antes de aplicar cualquier producto.
-- **Frutos:** el dataset tiene el fondo removido; fotos con fondo pueden bajar la exactitud. La antracnosis es la clase más difícil (recall 0,71): el error típico es un fruto enfermo clasificado como sano.
+- **Frutos:** el banco de fotos reales es chico (11 fotos) y tiene una sola de roña real, y no se sumaron fotos reales de roña al entrenamiento: con roña fotografiada de cerca y con fondo el modelo está poco medido. La antracnosis es la clase más difícil (recall 0,74 en el test de Kaggle; 3/5 en fotos reales): el error típico es un fruto enfermo clasificado como sano. Las fotos reales agregadas son de internet y fotos propias, etiquetadas a simple vista.
 - **Hojas:** clases asociadas a fincas concretas (p. ej. *Boeremia* solo en Roldanillo y Trujillo); el modelo puede aprender rasgos del lugar además de la enfermedad. "Peca + alga" es la clase más débil (F1 0,62).
 - **Boeremia** no aparece en ninguna publicación técnica sobre aguacate (la etiqueta del dataset es visual): el agente responde "no tengo información" y muestra una nota que lo explica y sugiere confirmar con un agrónomo. **Diaporthe** aparece con su nombre anterior, *Phomopsis* (el arnés trata ambos nombres como sinónimos), pero como pudrición peduncular del fruto y sin recomendaciones de manejo; *Cladosporium* no aparece.
 - El modelo de lenguaje de 1,5 B a veces mezcla información de otra plaga al resumir (observado con antracnosis); por eso se muestran siempre las fuentes y los insumos se limitan a fungicidas. Medido con `evaluar_rag.py` (15 preguntas, CPU): `qwen2.5:1.5b` acierta 13/15 en ~28 s por pregunta y `qwen2.5:3b` 12/15 en ~45 s (rechaza la mancha de alga), así que se mantiene el de 1,5 B por defecto; el 3b se puede elegir en el desplegable.
