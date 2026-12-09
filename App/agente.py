@@ -72,13 +72,18 @@ def analizar(imagen, tipo, modelo_llm=None):
     donde `resultado` es el dict de detector.diagnosticar (para las tarjetas HTML de la interfaz)."""
     import conocimiento
     import detector
+    import filtro_aguacate
     import ica
 
-    resultado = detector.diagnosticar(imagen, tipo)
-    diagnostico = detector.resumen_markdown(resultado)
     columnas = ["NOMBRE DEL PRODUCTO", "NOMBRE EMPRESA", "INGREDIENTE ACTIVO", "CAT TOXIC", "CLASE DE PRODUCTO"]
     base = ica.cargar_base()
     vacia = base.iloc[0:0][columnas]
+    filtro = filtro_aguacate.revisar(imagen)
+    if not filtro["aguacate"]:
+        return detector.resumen_markdown(filtro), filtro_aguacate.MENSAJE, "", vacia, filtro
+
+    resultado = detector.diagnosticar(imagen, tipo)
+    diagnostico = detector.resumen_markdown(resultado)
     if resultado["sana"]:
         return diagnostico, "La planta se ve sana: no se busca tratamiento.", "", vacia, resultado
     if not resultado["confiable"]:

@@ -114,6 +114,17 @@ Tests: `py -3.12 -m pytest -q tests`
 
 Fotos reales de frutos (opcional): las imágenes de `datos/frutos_extra/<clase>/` (p. ej. Hass maduro de cerca, que el dataset no tiene) se suman **solo a train** con `py -3.12 preparar_datos.py extras`. Para medir con fotos reales que no se usaron para entrenar, ponelas en `datos/fotos_reales/<clase>/` y corré `py -3.12 evaluar_fotos.py --modelos <carpeta del modelo>`.
 
+Filtro "¿es aguacate?": las CNN siempre eligen una de sus clases, así que una foto sin aguacate (p. ej. un rostro) salía "roña 100 %". Antes del diagnóstico, `filtro_aguacate.py` compara la imagen con descripciones de texto usando CLIP zero-shot (`openai/clip-vit-base-patch32`, ~600 MB que se descargan la primera vez; necesita `torch` y `transformers`). Si la probabilidad sumada de las descripciones de aguacate (hoja o fruto) es menor a 0,8, la app muestra "La imagen no contiene un aguacate" y no diagnostica ni busca tratamiento. Medición con `py -3.12 evaluar_filtro.py --por-clase 40` (imágenes sin aguacate en `datos/no_aguacate/`: rostros, personas, animales, objetos, otras frutas):
+
+| Grupo | Resultado | Prob. de aguacate |
+|---|---|---|
+| Hojas (test) | 188/188 aceptadas | 0,95-1,00 |
+| Frutos (test) | 120/120 aceptadas | 0,98-1,00 |
+| Fotos reales | 11/11 aceptadas | 0,99-1,00 |
+| Sin aguacate | 16/16 rechazadas | 0,00-0,11 |
+
+Límite: no se midió con hojas o frutos de otras plantas parecidas (p. ej. hojas de otros árboles); el filtro decide "parece aguacate", no la especie exacta.
+
 Medir el RAG con un banco fijo de preguntas (respuestas esperadas y ajenas) y comparar modelos de Ollama: `py -3.12 evaluar_rag.py --modelos qwen2.5:1.5b qwen2.5:3b` (aciertos, palabras clave y segundos por pregunta).
 
 ## Limitaciones

@@ -38,7 +38,9 @@ def test_productos_ica_para_la_recomendacion():
 def _analizar_con(monkeypatch, clase, respuesta, aceptada):
     import conocimiento
     import detector
+    import filtro_aguacate
     import ica
+    monkeypatch.setattr(filtro_aguacate, "revisar", lambda imagen: {"aguacate": True, "prob_aguacate": 0.95})
     resultado = {"clase": clase, "sana": False, "confiable": True, "ficha": detector.FICHAS[clase]}
     monkeypatch.setattr(detector, "diagnosticar", lambda imagen, tipo: resultado)
     monkeypatch.setattr(detector, "resumen_markdown", lambda r: "diagnóstico")
@@ -68,3 +70,21 @@ def test_diaporthe_consulta_por_phomopsis_y_cladosporium_por_separado(monkeypatc
 def test_una_ficha_sin_nota_no_agrega_texto(monkeypatch):
     (_, manejo, _, _, _), _ = _analizar_con(monkeypatch, "rona", "Aplicar oxicloruro de cobre.", True)
     assert manejo.startswith("#### Manejo de roña")
+
+
+def test_imagen_sin_aguacate_no_se_diagnostica_ni_busca_tratamiento(monkeypatch):
+    import conocimiento
+    import detector
+    import filtro_aguacate
+    import ica
+
+    def no_llamar(*a, **k):
+        raise AssertionError("no debe llamarse con una imagen sin aguacate")
+    monkeypatch.setattr(filtro_aguacate, "revisar", lambda imagen: {"aguacate": False, "prob_aguacate": 0.02})
+    monkeypatch.setattr(detector, "diagnosticar", no_llamar)
+    monkeypatch.setattr(conocimiento, "consultar", no_llamar)
+    monkeypatch.setattr(ica, "cargar_base", lambda: ICA.assign(**{"NOMBRE EMPRESA": "X", "CAT TOXIC": "III"}))
+    diagnostico, manejo, fuentes, productos, resultado = agente.analizar(None, "frutos")
+    assert resultado == {"aguacate": False, "prob_aguacate": 0.02}
+    assert filtro_aguacate.MENSAJE in diagnostico and "La imagen no contiene un aguacate" in diagnostico
+    assert manejo == filtro_aguacate.MENSAJE and fuentes == "" and len(productos) == 0

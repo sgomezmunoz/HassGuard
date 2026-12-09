@@ -84,3 +84,10 @@ def test_indicadores_ica_se_calculan_del_filtro():
                                               ("Ingredientes", "3", "activos distintos"),
                                               ("Fungicidas", "50%", "del filtro"), ("Empresas", "3", "distintas")]
     assert ica.indicadores(df.iloc[0:0], total=10)[2] == ("Fungicidas", "0%", "del filtro")
+
+
+def test_tarjetas_de_imagen_sin_aguacate():
+    import filtro_aguacate
+    gauge, lanes = detector.tarjetas_html({"aguacate": False, "prob_aguacate": 0.02})
+    assert "La imagen no contiene un aguacate" in gauge and "Roña" not in gauge
+    assert lanes == estilo.vacio(filtro_aguacate.MENSAJE)

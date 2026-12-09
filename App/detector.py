@@ -132,12 +132,27 @@ def lanes_html(resultado):
     return estilo.carriles([(_nombre(c), p) for c, p in resultado["top"]])
 
 
+def _sin_aguacate(resultado):
+    """True si filtro_aguacate rechazó la imagen (el resultado no trae diagnóstico)."""
+    return resultado.get("aguacate") is False
+
+
 def tarjetas_html(resultado):
     """(gauge, lanes) para las tarjetas de la pestaña Diagnóstico."""
+    if _sin_aguacate(resultado):
+        import estilo
+        import filtro_aguacate
+        gauge = (f'<div class="hg-warning">{estilo.esc("⚠️ " + filtro_aguacate.MENSAJE)}</div>'
+                 f'<div class="hg-disclaimer">Probabilidad de aguacate según CLIP: '
+                 f'{resultado["prob_aguacate"]:.0%}.</div>')
+        return gauge, estilo.vacio(filtro_aguacate.MENSAJE)
     return gauge_html(resultado), lanes_html(resultado)
 
 
 def resumen_markdown(resultado):
+    if _sin_aguacate(resultado):
+        import filtro_aguacate
+        return f"### ⚠️ {filtro_aguacate.MENSAJE}\nProbabilidad de aguacate según CLIP: {resultado['prob_aguacate']:.0%}."
     ficha = resultado["ficha"]
     lineas = [f"### {ficha['nombre']} — confianza {resultado['confianza']:.0%}",
               f"Agente causal asociado: *{ficha['agente']}*", "",

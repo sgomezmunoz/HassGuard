@@ -14,3 +14,7 @@ langchain-ollama>=0.2,<0.4
 chromadb
 pypdf
 pytest
+# Filtro "¿es aguacate?" (CLIP zero-shot, filtro_aguacate.py); torch CPU basta:
+# py -3.12 -m pip install torch --index-url https://download.pytorch.org/whl/cpu
+torch>=2.2
+transformers>=4.40
