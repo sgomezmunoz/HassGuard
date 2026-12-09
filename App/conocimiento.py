@@ -424,8 +424,15 @@ def terminos_distintivos(pregunta):
     return list(dict.fromkeys(w for w in _terminos(pregunta) if w not in TERMINOS_GENERICOS))
 
 
+# Nombres del mismo hongo: los documentos colombianos usan el nombre anterior del género
+# (Phomopsis es la fase asexual de Diaporthe). Un término cuenta como presente si aparece
+# él o un sinónimo.
+SINONIMOS = {"diaporthe": ("phomopsis",), "phomopsis": ("diaporthe",)}
+
+
 def _contiene(termino, texto_normalizado):
-    return termino[:5] in texto_normalizado  # misma raíz de 5 letras que el filtro 2
+    # misma raíz de 5 letras que el filtro 2, o la de algún sinónimo
+    return any(t[:5] in texto_normalizado for t in (termino, *SINONIMOS.get(termino, ())))
 
 
 # Raíces que indican que un fragmento habla de manejo (desempatan entre fragmentos del tema)

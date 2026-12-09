@@ -94,6 +94,8 @@ def analizar(imagen, tipo, modelo_llm=None):
         if aceptada:
             texto_aceptado.append(respuesta)
     productos = productos_recomendados(" ".join(texto_aceptado), base, ficha.get("clase_producto"))[columnas] if texto_aceptado else vacia
+    if "nota" in ficha:
+        manejo.append(ficha["nota"])
     nota = ("\n\n_Productos con registro ICA para aguacate que contienen los ingredientes activos "
             "mencionados. Leé la etiqueta y consultá a un ingeniero agrónomo antes de aplicar._") if len(productos) else ""
     return diagnostico, "\n\n".join(manejo) + nota, "\n\n".join(fuentes), productos, resultado

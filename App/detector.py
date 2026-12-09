@@ -25,11 +25,22 @@ FICHAS = {
                "consulta": "peca (Pseudocercospora)"},
     "pecosa_y_alga": {"nombre": "Peca + mancha de alga", "agente": "Pseudocercospora purpurea + Cephaleuros virescens (alga)",
                       "consulta": "mancha de alga (Cephaleuros virescens)", "consulta_extra": "peca (Pseudocercospora)"},
+    # `nota`: aclaración que el agente muestra junto al manejo cuando la literatura es escasa.
     "boeremia": {"nombre": "Mancha foliar por Boeremia", "agente": "Boeremia sp. (hongo)",
-                 "consulta": "Boeremia"},
+                 "consulta": "Boeremia",
+                 "nota": ("ℹ️ No se encontraron publicaciones técnicas sobre Boeremia en aguacate: la "
+                          "etiqueta del dataset (Mendeley 10.17632/kb8gkdpggh) es una asociación visual "
+                          "hecha por un agrónomo, sin aislamiento del hongo. Confirmá el diagnóstico en "
+                          "laboratorio y consultá a un ingeniero agrónomo antes de aplicar productos.")},
+    # Los documentos colombianos nombran a Diaporthe por su fase asexual, Phomopsis. Se
+    # consulta aparte de Cladosporium porque el arnés exige que aparezcan todos los términos.
     "diaporthe_cladosporium": {"nombre": "Mancha foliar por Diaporthe / Cladosporium",
                                "agente": "Diaporthe sp. / Cladosporium sp. (hongos)",
-                               "consulta": "Diaporthe o Cladosporium"},
+                               "consulta": "Diaporthe (Phomopsis)", "consulta_extra": "Cladosporium",
+                               "nota": ("ℹ️ Los documentos describen a Diaporthe (Phomopsis) como causa de "
+                                        "la pudrición peduncular del fruto, no como mancha de hoja, y no "
+                                        "recomiendan productos. La etiqueta del dataset es una asociación "
+                                        "visual: consultá a un ingeniero agrónomo antes de aplicar productos.")},
     "rona": {"nombre": "Roña", "agente": "Sphaceloma perseae (hongo)", "consulta": "roña (Sphaceloma perseae)"},
     "antracnosis": {"nombre": "Antracnosis", "agente": "Colletotrichum gloeosporioides (hongo)",
                     "consulta": "antracnosis (Colletotrichum)"},

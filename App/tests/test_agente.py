@@ -33,3 +33,38 @@ def test_productos_filtra_por_clase_para_enfermedades_de_hongos():
 def test_productos_ica_para_la_recomendacion():
     productos = agente.productos_recomendados("Usar tebuconazol o tebuconazole según etiqueta.", ICA)
     assert productos["NOMBRE DEL PRODUCTO"].tolist() == ["NATIVO SC"]
+
+
+def _analizar_con(monkeypatch, clase, respuesta, aceptada):
+    import conocimiento
+    import detector
+    import ica
+    resultado = {"clase": clase, "sana": False, "confiable": True, "ficha": detector.FICHAS[clase]}
+    monkeypatch.setattr(detector, "diagnosticar", lambda imagen, tipo: resultado)
+    monkeypatch.setattr(detector, "resumen_markdown", lambda r: "diagnóstico")
+    monkeypatch.setattr(ica, "cargar_base", lambda: ICA.assign(**{"NOMBRE EMPRESA": "X", "CAT TOXIC": "III"}))
+    consultas = []
+    monkeypatch.setattr(conocimiento, "consultar",
+                        lambda pregunta, modelo=None: consultas.append(pregunta) or (respuesta, "detalle", aceptada))
+    return agente.analizar(None, "hojas"), consultas
+
+
+def test_boeremia_sin_literatura_muestra_la_nota_explicativa(monkeypatch):
+    import conocimiento
+    import detector
+    (_, manejo, _, productos, _), _ = _analizar_con(monkeypatch, "boeremia", conocimiento.SIN_INFORMACION, False)
+    nota = detector.FICHAS["boeremia"]["nota"]
+    assert nota in manejo and "agrónomo" in nota and len(productos) == 0
+
+
+def test_diaporthe_consulta_por_phomopsis_y_cladosporium_por_separado(monkeypatch):
+    import detector
+    (_, manejo, _, _, _), consultas = _analizar_con(monkeypatch, "diaporthe_cladosporium", "Pudrición peduncular.", True)
+    assert len(consultas) == 2
+    assert "Diaporthe (Phomopsis)" in consultas[0] and "Cladosporium" in consultas[1]
+    assert detector.FICHAS["diaporthe_cladosporium"]["nota"] in manejo
+
+
+def test_una_ficha_sin_nota_no_agrega_texto(monkeypatch):
+    (_, manejo, _, _, _), _ = _analizar_con(monkeypatch, "rona", "Aplicar oxicloruro de cobre.", True)
+    assert manejo.startswith("#### Manejo de roña")

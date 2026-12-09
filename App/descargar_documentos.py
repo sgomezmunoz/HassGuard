@@ -1,6 +1,6 @@
 """Descarga los documentos públicos de la base de conocimiento a documentos/.
 
-Los 7 PDF ya vienen en el repositorio (publicaciones públicas, con su fuente citada en el
+Los 8 PDF ya vienen en el repositorio (publicaciones públicas, con su fuente citada en el
 README); este script solo los vuelve a bajar de sus fuentes oficiales si alguno falta.
 Uso:  python descargar_documentos.py
 """
@@ -24,6 +24,8 @@ DOCUMENTOS = {
         "https://www.cienciared.com.ar/ra/usr/37/444/tamayom.pdf",
     "iica_manual_plagas_enfermedades_hass_guatemala.pdf":
         "https://cria.iica.int/system/files/files/2025-03/Manual%20Aguacate-REV-FINAL-22-En-2020.pdf",
+    "gutierrez_2021_agentes_causales_aguacate_colombia.pdf":
+        "http://avocadosource.com/Journals/Memorias_VCLA/2021/Memorias_VI_CLA_2021_PG_237-245.pdf",
 }
 
 

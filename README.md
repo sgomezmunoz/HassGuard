@@ -55,7 +55,7 @@ Experimentos para elegir el modelo (selección por exactitud de **validación**;
 Un modelo de 1,5 B parámetros no obedece de forma fiable "responde solo con el documento", así que filtros deterministas lo rodean (`App/conocimiento.py`):
 
 1. **Distancia:** si ni el fragmento más cercano se parece a la pregunta (> 0,38), se rechaza (ej. "¿capital de Francia?").
-2. **Términos distintivos:** el tema concreto (ej. "boeremia") debe aparecer en los fragmentos; si no, "no tengo información". Si los embeddings no lo traen, se busca por palabra en toda la colección.
+2. **Términos distintivos:** el tema concreto (ej. "boeremia") o un sinónimo (*Diaporthe* = *Phomopsis*) debe aparecer en los fragmentos; si no, "no tengo información". Si los embeddings no lo traen, se busca por palabra en toda la colección.
 3. **Soporte:** los términos de la respuesta deben estar en los fragmentos; si el modelo agregó datos propios, se descarta y se muestra el **extracto textual** de los documentos con su cita.
 
 Documentos incluidos en `App/documentos/` (publicaciones técnicas públicas, incluidas en el repo con fines académicos y con su fuente citada; `descargar_documentos.py` las vuelve a bajar si faltan). Los PDF que sube cada usuario desde la app no se suben al repo:
@@ -69,6 +69,7 @@ Documentos incluidos en `App/documentos/` (publicaciones técnicas públicas, in
 | Prevenga y maneje la pudrición radical por *Phytophthora cinnamomi* (2016) | ICA |
 | Enfermedades del aguacate – Tamayo (2007), Revista Politécnica | Tamayo Molano |
 | Manual de plagas y enfermedades del aguacate Hass en Guatemala | IICA |
+| Identificación de los agentes causales de las principales patologías del aguacate de Colombia (2021): *Phomopsis* (= *Diaporthe*) en la pudrición peduncular | Gutiérrez-Marín y Sánchez-Bedoya, VI Congreso Latinoamericano del Aguacate |
 
 ## Registro ICA (ETL)
 
@@ -98,12 +99,14 @@ py -3.12 entrenar_cnn.py hojas frutos     # ~45 min en CPU
 
 Tests: `py -3.12 -m pytest -q tests`
 
+Medir el RAG con un banco fijo de preguntas (respuestas esperadas y ajenas) y comparar modelos de Ollama: `py -3.12 evaluar_rag.py --modelos qwen2.5:1.5b qwen2.5:3b` (aciertos, palabras clave y segundos por pregunta).
+
 ## Limitaciones
 
 - El resultado es una **sospecha visual**: las etiquetas de ambos datasets se asignaron a simple vista, sin confirmación de laboratorio. Confirmá con un ingeniero agrónomo antes de aplicar cualquier producto.
 - **Frutos:** el dataset tiene el fondo removido; fotos con fondo pueden bajar la exactitud. La antracnosis es la clase más difícil (recall 0,71): el error típico es un fruto enfermo clasificado como sano.
 - **Hojas:** clases asociadas a fincas concretas (p. ej. *Boeremia* solo en Roldanillo y Trujillo); el modelo puede aprender rasgos del lugar además de la enfermedad. "Peca + alga" es la clase más débil (F1 0,62).
-- **Boeremia y Diaporthe/Cladosporium** no aparecen en los documentos públicos encontrados: el agente responde "no tengo información" hasta que se suba un documento que las trate.
+- **Boeremia** no aparece en ninguna publicación técnica sobre aguacate (la etiqueta del dataset es visual): el agente responde "no tengo información" y muestra una nota que lo explica y sugiere confirmar con un agrónomo. **Diaporthe** aparece con su nombre anterior, *Phomopsis* (el arnés trata ambos nombres como sinónimos), pero como pudrición peduncular del fruto y sin recomendaciones de manejo; *Cladosporium* no aparece.
 - El modelo de lenguaje de 1,5 B a veces mezcla información de otra plaga al resumir (observado con antracnosis); por eso se muestran siempre las fuentes y los insumos se limitan a fungicidas. Un modelo mayor (`qwen2.5:3b`) mejora los resúmenes.
 
 ## Datos y créditos

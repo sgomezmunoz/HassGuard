@@ -96,5 +96,5 @@ def crear_interfaz():
 
 if __name__ == "__main__":
     interfaz, kwargs_launch = crear_interfaz()
-    conocimiento.iniciar_indexado_inicial()  # los 7 documentos originales, sin apretar el botón
+    conocimiento.iniciar_indexado_inicial()  # los 8 documentos originales, sin apretar el botón
     interfaz.launch(inbrowser=True, **kwargs_launch)

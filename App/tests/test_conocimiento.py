@@ -264,3 +264,27 @@ def test_reindexar_a_mano_borra_el_error_del_arranque(monkeypatch, tmp_path):
     assert "Indexados ahora: manual.pdf" in salida
     assert "No se pudieron indexar" not in salida
     assert "No se pudieron indexar" not in kb.listar_documentos()
+
+
+TEXTO_PHOMOPSIS = ("Phomopsis es el agente causal de la patología conocida como pudrición peduncular, "
+                   "una pudrición suave de bordes definidos que inicia en el área del cuello del fruto.")
+
+
+class ChromaPhomopsis:
+    def similarity_search_with_score(self, consulta, k):
+        return [(SimpleNamespace(page_content=TEXTO_PHOMOPSIS, metadata={"source": "gutierrez.pdf", "page": 6}), d)
+                for d in (0.2, 0.25)]
+
+
+def test_diaporthe_se_busca_tambien_por_su_sinonimo_phomopsis():
+    llm = LLMFalso("Phomopsis causa la pudrición peduncular, una pudrición suave que inicia en el cuello del fruto.")
+    respuesta, detalle, aceptada = kb.rag_con_arnes("¿Qué causa la Diaporthe en el fruto?", llm, ChromaPhomopsis())
+    assert aceptada is True and llm.llamadas == 1
+    assert "pudrición peduncular" in respuesta and "gutierrez.pdf, página 7" in detalle
+
+
+def test_un_termino_sin_sinonimo_ausente_sigue_rechazado():
+    llm = LLMFalso("No debería llamarse.")
+    respuesta, detalle, aceptada = kb.rag_con_arnes("¿Qué causa la Boeremia en la hoja?", llm, ChromaPhomopsis())
+    assert (respuesta, aceptada, llm.llamadas) == (kb.SIN_INFORMACION, False, 0)
+    assert "Filtro 2b" in detalle and "«boeremia»" in detalle
