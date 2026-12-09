@@ -353,6 +353,8 @@ def indexar_desde_interfaz(progreso=gr.Progress()):
 # Un modelo pequeño no obedece de forma fiable "responde solo con el documento". Por eso el
 # arnés no depende del prompt: filtros deterministas rodean al modelo. Antes, se piden
 # K_CANDIDATOS fragmentos y se reordenan para que pasen primero los que nombran el tema.
+#   0. Cultivo: si la pregunta nombra otro cultivo (café, papa...), se rechaza sin buscar;
+#      los manuales mencionan otros cultivos de pasada y el modelo respondería con eso.
 #   1. Distancia: si ni el fragmento más cercano se parece a la pregunta, se rechaza.
 #   2. Términos: los términos clave de la pregunta deben aparecer en los fragmentos
 #      recuperados (rechaza temas cercanos pero ausentes de los documentos).
@@ -491,8 +493,25 @@ def busqueda_lexica(chroma, distintivos, ya, k=K_FRAGMENTOS):
     return [(doc, 1.0) for _, doc in extra[:k]]
 
 
+# Cultivos distintos del aguacate (normalizados, palabra completa): "papa" no rechaza "papel"
+CULTIVOS_AJENOS = set(
+    "cafe cafeto cafetal papa papas tomate tomates maiz arroz cacao platano banano cana frijol "
+    "soya trigo cebada citricos limon mandarina mango fresa uchuva mora lulo "
+    "pino pinos palma cebolla zanahoria lechuga yuca algodon tabaco vid uva manzana pera durazno".split()
+)
+
+
+def cultivos_ajenos(pregunta):
+    """Cultivos distintos del aguacate que nombra la pregunta (palabras completas)."""
+    return list(dict.fromkeys(w for w in _normalizar(pregunta).split() if w in CULTIVOS_AJENOS))
+
+
 def rag_con_arnes(pregunta, llm, chroma, umbral=UMBRAL_DISTANCIA):
     """Devuelve (respuesta, detalle, aceptada). Pura lógica: no depende de Gradio."""
+    ajenos = cultivos_ajenos(pregunta)
+    if ajenos:
+        return SIN_INFORMACION, (f"🛑 Filtro 0 (cultivo): la pregunta trata de "
+                                 f"{', '.join(f'«{c}»' for c in ajenos)}, no del aguacate."), False
     candidatos = chroma.similarity_search_with_score(pregunta, k=K_CANDIDATOS)
     if not candidatos:
         return SIN_INFORMACION, "🛑 No hay documentos indexados.", False

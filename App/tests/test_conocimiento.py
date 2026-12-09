@@ -288,3 +288,19 @@ def test_un_termino_sin_sinonimo_ausente_sigue_rechazado():
     respuesta, detalle, aceptada = kb.rag_con_arnes("¿Qué causa la Boeremia en la hoja?", llm, ChromaPhomopsis())
     assert (respuesta, aceptada, llm.llamadas) == (kb.SIN_INFORMACION, False, 0)
     assert "Filtro 2b" in detalle and "«boeremia»" in detalle
+
+
+def test_rechaza_preguntas_sobre_otro_cultivo_sin_llamar_al_modelo():
+    for pregunta, cultivo in (("¿Cómo se controla la roya del café?", "cafe"),
+                              ("¿Cómo se maneja el tizón tardío de la papa?", "papa")):
+        llm = LLMFalso("Aplicar clorotalonil.")
+        respuesta, detalle, aceptada = kb.rag_con_arnes(pregunta, llm, ChromaFalso(0.2))
+        assert (respuesta, aceptada, llm.llamadas) == (kb.SIN_INFORMACION, False, 0)
+        assert detalle.startswith("🛑 Filtro 0 (cultivo):") and f"«{cultivo}»" in detalle
+
+
+def test_palabras_que_contienen_un_cultivo_no_se_rechazan():
+    assert kb.cultivos_ajenos("¿Qué papel cumple el cobre en el aguacate Hass?") == []
+    assert kb.cultivos_ajenos("¿Cómo se maneja la peca del aguacate?") == []
+    # "flores" y "naranja" también describen al aguacate (floración, manchas color naranja)
+    assert kb.cultivos_ajenos("¿Qué causa manchas de color naranja en las flores del aguacate?") == []

@@ -54,6 +54,7 @@ Experimentos para elegir el modelo (selección por exactitud de **validación**;
 
 Un modelo de 1,5 B parámetros no obedece de forma fiable "responde solo con el documento", así que filtros deterministas lo rodean (`App/conocimiento.py`):
 
+0. **Cultivo:** si la pregunta nombra otro cultivo (café, papa, tomate…), se responde "no tengo información" sin consultar al modelo: los manuales mencionan otros cultivos de pasada.
 1. **Distancia:** si ni el fragmento más cercano se parece a la pregunta (> 0,38), se rechaza (ej. "¿capital de Francia?").
 2. **Términos distintivos:** el tema concreto (ej. "boeremia") o un sinónimo (*Diaporthe* = *Phomopsis*) debe aparecer en los fragmentos; si no, "no tengo información". Si los embeddings no lo traen, se busca por palabra en toda la colección.
 3. **Soporte:** los términos de la respuesta deben estar en los fragmentos; si el modelo agregó datos propios, se descarta y se muestra el **extracto textual** de los documentos con su cita.
