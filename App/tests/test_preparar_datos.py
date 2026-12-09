@@ -36,3 +36,16 @@ def test_caja_de_mascara_con_margen_y_limites():
     mascara[0:10, 0:10] = True
     assert pd_.caja_mascara(mascara, margen=0.5) == (0, 0, 15, 15)
     assert pd_.caja_mascara(np.zeros((10, 10), dtype=bool)) is None
+
+
+def test_las_fotos_extra_van_solo_a_train_recortadas_a_224(tmp_path):
+    from PIL import Image
+    origen, salida = tmp_path / "extra", tmp_path / "procesado"
+    (origen / "sano").mkdir(parents=True)
+    Image.new("RGB", (300, 200), "green").save(origen / "sano" / "negro1_01.jpg")
+    (origen / "sano" / "notas.txt").write_text("no es imagen")
+    conteo = pd_.preparar_extras(str(origen), str(salida))
+    assert conteo == {"sano": 1}
+    destino = salida / "frutos" / "train" / "sano" / "extra_negro1_01.jpg"
+    assert Image.open(destino).size == (224, 224)
+    assert sorted(p.name for p in (salida / "frutos").iterdir()) == ["train"]

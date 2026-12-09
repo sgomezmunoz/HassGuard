@@ -12,8 +12,12 @@ Decisiones:
   - Frutos: las 3983 imágenes son 7 versiones (rotaciones/espejos) de 569 frutos;
     "Avocado 0001", "0570" y "1139" son el mismo fruto. La división en train/val/test se
     hace por fruto (grupo) para que una misma fruta no aparezca en entrenamiento y prueba.
+  - Frutos extra (datos/frutos_extra/<clase>/): fotos reales (Hass maduro, de cerca) que el
+    dataset no tiene. Son pocas vistas de pocos frutos, así que van solo a train; se miden
+    aparte con fotos reales de otros frutos (evaluar_fotos.py).
 
-Uso:  python preparar_datos.py
+Uso:  python preparar_datos.py          (hojas y frutos; los extra también)
+      python preparar_datos.py extras   (solo agrega los frutos extra a train)
 """
 import csv
 import os
@@ -27,6 +31,7 @@ CARPETA = os.path.dirname(os.path.abspath(__file__))
 DATOS = os.path.join(os.path.dirname(CARPETA), "datos")
 HOJAS = os.path.join(DATOS, "hass", "dataset_HASS")
 FRUTOS = os.path.join(DATOS, "frutos")
+FRUTOS_EXTRA = os.path.join(DATOS, "frutos_extra")
 SALIDA = os.path.join(DATOS, "procesado")
 TAMANO = 224
 FRUTOS_ORIGINALES = 569
@@ -146,6 +151,38 @@ def preparar_frutos():
     return dict(sorted(conteo.items()))
 
 
+EXTENSIONES = (".jpg", ".jpeg", ".png", ".webp")
+
+
+def preparar_extras(origen=FRUTOS_EXTRA, salida=SALIDA):
+    """Copia las fotos de `origen/<clase>/` a `salida/frutos/train/<clase>/extra_<nombre>.jpg`
+    con el mismo preprocesamiento que la app (orientación EXIF, recorte cuadrado central,
+    224x224). Devuelve {clase: cantidad}."""
+    from PIL import Image, ImageOps
+
+    conteo = {}
+    for clase in sorted(os.listdir(origen)) if os.path.isdir(origen) else []:
+        carpeta = os.path.join(origen, clase)
+        if not os.path.isdir(carpeta):
+            continue
+        destino = os.path.join(salida, "frutos", "train", clase)
+        os.makedirs(destino, exist_ok=True)
+        for nombre in sorted(os.listdir(carpeta)):
+            if not nombre.lower().endswith(EXTENSIONES):
+                continue
+            imagen = ImageOps.exif_transpose(Image.open(os.path.join(carpeta, nombre))).convert("RGB")
+            lado = min(imagen.size)
+            izq, arriba = (imagen.width - lado) // 2, (imagen.height - lado) // 2
+            imagen = imagen.crop((izq, arriba, izq + lado, arriba + lado)).resize((TAMANO, TAMANO))
+            base = os.path.splitext(nombre)[0]
+            imagen.save(os.path.join(destino, f"extra_{base}.jpg"), quality=92)
+            conteo[clase] = conteo.get(clase, 0) + 1
+    return conteo
+
+
 if __name__ == "__main__":
-    print(preparar_frutos())
-    print(preparar_hojas())
+    import sys
+    if sys.argv[1:] != ["extras"]:
+        print(preparar_frutos())
+        print(preparar_hojas())
+    print(preparar_extras())
