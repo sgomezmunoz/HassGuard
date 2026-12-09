@@ -40,3 +40,23 @@ def test_umbral_inclusivo():
 def test_largo_de_probabilidades_distinto_falla():
     with pytest.raises(ValueError):
         filtro_aguacate.decidir([1.0])
+
+
+def test_sin_torch_deja_pasar_con_aviso(monkeypatch):
+    import builtins
+    real = builtins.__import__
+
+    def falso(nombre, *a, **k):
+        if nombre in ("torch", "transformers"):
+            raise ImportError(nombre)
+        return real(nombre, *a, **k)
+    monkeypatch.setattr(builtins, "__import__", falso)
+    monkeypatch.setattr(filtro_aguacate, "_cache", {})
+    with pytest.warns(UserWarning, match="Filtro de aguacate desactivado"):
+        assert filtro_aguacate.revisar(None) == {"aguacate": True, "prob_aguacate": None}
+
+
+def test_resumen_de_rechazo_no_diagnostica():
+    import detector
+    md = detector.resumen_markdown({"aguacate": False, "prob_aguacate": 0.03})
+    assert "La imagen no contiene un aguacate" in md and "confianza" not in md and "3%" in md

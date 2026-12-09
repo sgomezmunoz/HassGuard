@@ -123,6 +123,8 @@ Filtro "¿es aguacate?": las CNN siempre eligen una de sus clases, así que una 
 | Fotos reales | 11/11 aceptadas | 0,99-1,00 |
 | Sin aguacate | 16/16 rechazadas | 0,00-0,11 |
 
+Sin `torch`/`transformers` instalados el filtro se desactiva solo (aviso en la consola) y la app vuelve a diagnosticar cualquier imagen; la primera vez necesita internet para bajar el modelo.
+
 Límite: no se midió con hojas o frutos de otras plantas parecidas (p. ej. hojas de otros árboles); el filtro decide "parece aguacate", no la especie exacta.
 
 Medir el RAG con un banco fijo de preguntas (respuestas esperadas y ajenas) y comparar modelos de Ollama: `py -3.12 evaluar_rag.py --modelos qwen2.5:1.5b qwen2.5:3b` (aciertos, palabras clave y segundos por pregunta).
