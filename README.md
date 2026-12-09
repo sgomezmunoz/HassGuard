@@ -100,6 +100,8 @@ py -3.12 entrenar_cnn.py hojas frutos     # ~45 min en CPU
 
 Tests: `py -3.12 -m pytest -q tests`
 
+Fotos reales de frutos (opcional): las imágenes de `datos/frutos_extra/<clase>/` (p. ej. Hass maduro de cerca, que el dataset no tiene) se suman **solo a train** con `py -3.12 preparar_datos.py extras`. Para medir con fotos reales que no se usaron para entrenar, ponelas en `datos/fotos_reales/<clase>/` y corré `py -3.12 evaluar_fotos.py --modelos <carpeta del modelo>`.
+
 Medir el RAG con un banco fijo de preguntas (respuestas esperadas y ajenas) y comparar modelos de Ollama: `py -3.12 evaluar_rag.py --modelos qwen2.5:1.5b qwen2.5:3b` (aciertos, palabras clave y segundos por pregunta).
 
 ## Limitaciones
